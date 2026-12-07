@@ -151,6 +151,15 @@ class Prefs(context: Context) {
         get() = sp.getLong(KEY_LAST_UPDATE, 0L)
         set(v) = sp.edit { putLong(KEY_LAST_UPDATE, v) }
 
+    /**
+     * Son (başarılı ya da değil) otomatik indirme denemesi. Çevrimdışıyken
+     * `lastListUpdate` ilerlemediği için her açılışta ağ denenirdi; bu değer
+     * yeniden denemeyi seyreltir. Ayarlardaki "son güncelleme" tarihini etkilemez.
+     */
+    var lastListAttempt: Long
+        get() = sp.getLong(KEY_LAST_ATTEMPT, 0L)
+        set(v) = sp.edit { putLong(KEY_LAST_ATTEMPT, v) }
+
     var engineStamp: String
         get() = sp.getString(KEY_STAMP, "")!!
         set(v) = sp.edit { putString(KEY_STAMP, v) }
@@ -192,6 +201,34 @@ class Prefs(context: Context) {
     var forceDarkWeb: Boolean
         get() = sp.getBoolean(KEY_FORCE_DARK, false)
         set(v) = sp.edit { putBoolean(KEY_FORCE_DARK, v) }
+
+    /**
+     * Menüdeki "Yakınlaştır" ile site başına seçilen sayfa yakınlaştırması
+     * (host → yüzde). %100 olan siteler saklanmaz. İstek yolunda okunmadığı
+     * için [Hot]'ta tutulmaz; yalnızca menüde ve görünüm kurulurken okunur.
+     */
+    var pageZoom: Map<String, Int>
+        get() = sp.getStringSet(KEY_PAGE_ZOOM, null).orEmpty().mapNotNull { e ->
+            val i = e.lastIndexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val pct = e.substring(i + 1).toIntOrNull() ?: return@mapNotNull null
+            e.substring(0, i) to pct
+        }.toMap()
+        set(v) = sp.edit {
+            putStringSet(
+                KEY_PAGE_ZOOM,
+                v.filterValues { it != PAGE_ZOOM_DEFAULT }.map { (h, p) -> "$h=$p" }.toSet()
+            )
+        }
+
+    fun pageZoomFor(host: String): Int = pageZoom[host] ?: PAGE_ZOOM_DEFAULT
+
+    fun setPageZoom(host: String, percent: Int) {
+        if (host.isEmpty()) return
+        val next = pageZoom.toMutableMap()
+        if (percent == PAGE_ZOOM_DEFAULT) next.remove(host) else next[host] = percent
+        pageZoom = next
+    }
 
     /**
      * Adres çubuğu konumu.
@@ -328,6 +365,12 @@ class Prefs(context: Context) {
 
     private fun String.clean() = replace('\n', ' ').replace('\t', ' ').trim()
 
+    /**
+     * Yalnızca *soğuk açılışta* (kullanıcı tarayıcıdan çıkıp yeniden açtı)
+     * son oturumun geri yüklenip yüklenmeyeceği. recreate() ve sistemin
+     * süreci öldürmesi bu ayardan bağımsızdır: sekmeler orada her zaman
+     * `onSaveInstanceState` ile geri gelir (bkz. MainActivity).
+     */
     var restoreTabs: Boolean
         get() = sp.getBoolean(KEY_RESTORE_TABS, false)
         set(v) = sp.edit { putBoolean(KEY_RESTORE_TABS, v) }
@@ -437,12 +480,18 @@ class Prefs(context: Context) {
         private const val KEY_CUSTOM_RULES = "custom_rules"
         private const val KEY_CUSTOM_URLS = "custom_urls"
         private const val KEY_LAST_UPDATE = "last_update"
+        private const val KEY_LAST_ATTEMPT = "last_list_attempt"
         private const val KEY_STAMP = "engine_stamp"
         private const val KEY_PENDING_BUILD = "engine_pending_build"
         private const val KEY_BLOCKED = "blocked_count"
         private const val KEY_ALLOWLIST = "allowlist"
         private const val KEY_THEME = "theme"
         private const val KEY_FORCE_DARK = "force_dark"
+        private const val KEY_PAGE_ZOOM = "page_zoom"
+        const val PAGE_ZOOM_DEFAULT = 100
+
+        /** Chrome'un yakınlaştırma basamakları; − / + bunlar arasında gezer. */
+        val PAGE_ZOOM_LEVELS = intArrayOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
         private const val KEY_LIVE_TABS = "live_tabs"
         private const val KEY_BLOCK_IMAGES = "block_images"
         private const val KEY_OPTIMIZATIONS = "optimizations"

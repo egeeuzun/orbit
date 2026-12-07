@@ -23,7 +23,7 @@ class TabManager(
     private val adblock: AdblockService,
     private val clientCallbacks: OrbitWebViewClient.Callbacks,
     private val chromeHost: OrbitChromeClient.Host,
-    private val onDownload: (url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, size: Long) -> Unit
+    private val onDownload: (url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, size: Long, source: OrbitWebView) -> Unit
 ) {
 
     private val _tabs = ArrayList<Tab>()
@@ -31,6 +31,9 @@ class TabManager(
 
     /** En son kullanılan canlı sekmeler; baştaki en yenidir. */
     private val liveOrder = ArrayList<Tab>()
+
+    /** Uyuyan sekmeye dönerken gösterilen küçük ekran görüntüleri (yalnızca bellekte). */
+    private val snapshots = TabSnapshots(container)
 
     private var nextId = 1L
 
@@ -82,7 +85,12 @@ class TabManager(
 
     fun select(tab: Tab) {
         if (current === tab && (tab.isLive || idleHome(tab))) return
-        current?.let { detachView(it) }
+        current?.let {
+            // Görüntü, WebView kaptan çıkmadan (hâlâ çizilebilirken) alınır.
+            // Hedefin görüntüsü yer açılırken atılmasın, az sonra gösterilecek.
+            if (it !== tab) snapshots.leave(it, next = tab)
+            detachView(it)
+        }
         current = tab
 
         // Başlangıç ekranı yerel bir görünüm. WebView'i burada kurmak, soğuk
@@ -90,12 +98,28 @@ class TabManager(
         // yüz milisaniye, üstelik ana iş parçacığında) ilk kareden önce
         // yapmak demekti. Adres girilene kadar beklenir.
         if (idleHome(tab)) {
+            snapshots.drop(tab)
             touch(tab)
             return
         }
 
+        // Uyuyan sekme: sınırı aşacak eski WebView'ler yenisi kurulmadan
+        // *önce* uyutulur. Eskiden yeni WebView kurulup yüklemeye başlıyor,
+        // eskisi ancak ardından [touch] içinde yok ediliyordu; limit=1'de bu
+        // kısa süre iki oluşturucu demekti ve 1 GB cihazda süreç tam bu anda
+        // öldürülüyordu. Uyutulacak sekmeler [touch]'takiyle aynıdır.
+        val waking = !tab.isLive
+        if (waking) makeRoomFor(tab)
+        // Durum paketinden (uyutma ya da ölüm öncesi son iyi paket) ya da
+        // ölüm sonrası yedek kaydırmayla konum geri gelecek: yer tutucu
+        // sayfanın üstünü değil, konum geri gelince sayfayı göstersin.
+        val restoring = waking && (tab.savedState != null || tab.restoreScrollY > 0)
+
         val web = wake(tab)
         container.addView(web, 0)
+        // Yeni WebView ilk kareyi çizene kadar sekmenin son görüntüsü
+        // üstünde durur; zaten canlı olan sekme hemen çizer, gerek yok.
+        if (waking) snapshots.show(tab, restoring) else snapshots.drop(tab)
         web.onResume()
         web.resumeTimers()
         touch(tab)
@@ -111,6 +135,7 @@ class TabManager(
         if (index < 0) return
         _tabs.remove(tab)
         liveOrder.remove(tab)
+        snapshots.drop(tab)
         for (t in _tabs) if (t.opener === tab) t.opener = null
 
         // Önce geçerli sekmeyi değiştir, sonra WebView'i yok et: WebView
@@ -125,23 +150,31 @@ class TabManager(
         }
 
         val lastIncognito = tab.incognito && _tabs.none { it.incognito }
+        var cacheCleared = false
         tab.webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             // Gizli profilin HTTP önbelleği profil başına tutulur ve
             // `LOAD_NO_CACHE`e rağmen yazılıyor; çerez/depolama gibi oturum
             // bitince silinsin. Profilin son WebView'i üzerinden temizlenir.
-            if (lastIncognito) it.clearCache(true)
+            if (lastIncognito) {
+                it.clearCache(true)
+                cacheCleared = true
+            }
             WebViewFactory.destroy(it)
         }
         release(tab)
         tab.savedState = null
         tab.opener = null
+        onTabClosed?.invoke(tab)
         // Son gizli sekme de kapandı: gizli oturumun verisi silinir, sonraki
-        // gizli sekme boş bir profille başlar.
-        if (lastIncognito) IncognitoProfiles.endSession()
+        // gizli sekme boş bir profille başlar. Sekme uyutulmuş ya da
+        // oluşturucusu ölmüşse (WebView'i yok) önbellek orada silinir.
+        if (lastIncognito) IncognitoProfiles.endSession(context, cacheCleared)
     }
 
     fun closeAll() {
+        snapshots.clear()
+        val hadIncognito = _tabs.any { it.incognito }
         for (t in ArrayList(_tabs)) {
             t.webView?.let { WebViewFactory.destroy(it) }
             release(t)
@@ -150,12 +183,19 @@ class TabManager(
         _tabs.clear()
         liveOrder.clear()
         current = null
-        IncognitoProfiles.endSession()
+        // Uyutulmuş gizli sekmeler dahil oturumun önbelleği de silinir. Gizli
+        // sekme ya da açık gizli profil yoksa dokunulmaz (WebView sağlayıcısı
+        // kapanışta boşuna yüklenmesin).
+        if (hadIncognito || IncognitoProfiles.hasSession) {
+            IncognitoProfiles.endSession(context, cacheCleared = false)
+        }
     }
 
     /** Sekmeyi görünümden ayırır ama listede tutar. */
     private fun detachView(tab: Tab) {
         val web = tab.webView ?: return
+        // Sekmeden çıkılıyor: oluşturucu sonra ölürse buradan geri gelinir.
+        saveGoodState(tab)
         web.onPause()
         web.pauseTimers()
         (web.parent as? ViewGroup)?.removeView(web)
@@ -173,7 +213,7 @@ class TabManager(
         web.webViewClient = OrbitWebViewClient(context, tab, adblock, prefs, clientCallbacks)
         web.webChromeClient = OrbitChromeClient(tab, chromeHost)
         web.setDownloadListener { url, ua, disposition, mime, size ->
-            onDownload(url, ua, disposition, mime, size)
+            onDownload(url, ua, disposition, mime, size, web)
         }
         // Sekme uyandığında masaüstü tercihi korunmalı.
         if (tab.desktopMode) WebViewFactory.applyDesktopMode(web, true)
@@ -213,6 +253,45 @@ class TabManager(
         }
     }
 
+    /**
+     * [tab] uyandırılmadan önce, canlı listeye girince sınırı aşacak
+     * sekmeleri uyutur. Seçim [touch] ile birebir aynıdır (en eski canlı
+     * sekme; geçerli sekme ve onu açan sekme korunur), yalnızca sıra
+     * değişir: önce eski WebView yok edilir, sonra yenisi kurulur. Böylece
+     * liveTabLimit=1'de iki WebView hiçbir an birlikte canlı olmaz; limit>1'de
+     * de uyutulan sekmeler aynıdır. Başlangıç ekranındaki sekmeler (WebView'siz)
+     * listede yer tuttuğu için [touch] gibi sayılır.
+     */
+    private fun makeRoomFor(tab: Tab) {
+        val limit = prefs.liveTabLimit.coerceAtLeast(1)
+        val opener = tab.opener
+        var count = liveOrder.count { it !== tab } + 1
+        while (count > limit) {
+            val victim = liveOrder.lastOrNull { it !== tab && it !== opener } ?: break
+            liveOrder.remove(victim)
+            hibernate(victim)
+            count--
+        }
+    }
+
+    /** Sekmenin yükleme ilerlemesi (WebChromeClient); yer tutucuyu kaldırır. */
+    fun onTabProgress(tab: Tab, progress: Int) {
+        snapshots.onProgress(tab, progress)
+    }
+
+    /**
+     * [tab]'ın kaydırma konumu geri geldi (ya da beklenmiyor): konumu
+     * bekleyen yer tutucu [delayMs] sonra kalkar. Bkz. [TabSnapshots.release].
+     */
+    fun releaseSnapshot(tab: Tab, delayMs: Long) {
+        snapshots.release(tab, delayMs)
+    }
+
+    /** Yer tutucu ekran görüntülerini bırakır (bellek baskısı). */
+    fun dropSnapshots() {
+        snapshots.clear()
+    }
+
     /** Durumu belleğe alıp WebView'i yok eder; oluşturucu belleği geri gelir. */
     private fun hibernate(tab: Tab) {
         val web = tab.webView ?: return
@@ -223,11 +302,54 @@ class TabManager(
         WebViewFactory.destroy(web)
     }
 
+    /**
+     * Canlı sekmenin "son iyi" durum paketini yeniler ([Tab.lastGoodState]).
+     * Kaydırmada değil yalnızca sayfa yüklenince, arka plana geçerken ve
+     * sekmeden çıkılırken çağrılır; eski paket yenisiyle değişir, sekme
+     * başına tek kopya kalır. Paket bellekte durur, diske yazılmaz.
+     */
+    fun saveGoodState(tab: Tab) {
+        val web = tab.webView ?: return
+        if (tab.isHome) {
+            tab.lastGoodState = null
+            return
+        }
+        try {
+            val bundle = Bundle()
+            tab.lastGoodState = if (web.saveState(bundle) != null) bundle else null
+        } catch (_: Throwable) {
+            tab.lastGoodState = null
+        }
+        // Canlı sekmede uyandırmadan kalan eski paket artık bayat (uyutulunca
+        // yenisi alınır); ikinci kopya olarak bellekte durmasın.
+        if (tab.lastGoodState != null) tab.savedState = null
+    }
+
+    /** Sekme kapatılınca çağrılır (bekleyen gecikmeli işler iptal edilsin diye). */
+    var onTabClosed: ((Tab) -> Unit)? = null
+
+    /** Sekmenin yüklenmeyi bekleyen (canlı WebView'i olmayan) bir sayfası var mı? */
+    fun isDormant(tab: Tab): Boolean = !tab.isLive && !idleHome(tab)
+
+    /**
+     * Canlı WebView'lerin oluşturucu önceliğini yeniden uygular; bkz.
+     * [WebViewFactory.applyRendererPriority]. [keepWhenHidden]: arka planda
+     * ses çalıyor, oluşturucu uygulama görünmezken de korunmalı.
+     */
+    fun updateRendererPriority(keepWhenHidden: Boolean) {
+        for (tab in _tabs) {
+            tab.webView?.let { WebViewFactory.applyRendererPriority(it, prefs, keepWhenHidden) }
+        }
+    }
+
     /** WebView'e bağlı her şeyi bırakır; sırada bekleyen sorgular boşa düşer. */
     private fun release(tab: Tab) {
         tab.bridge?.detach()
         tab.bridge = null
         tab.webView = null
+        // Uyutulan sekmenin durumu [Tab.savedState]'te; ölümde ise çağıran
+        // paketi önceden alır. Her iki durumda ikinci kopya tutulmaz.
+        tab.lastGoodState = null
     }
 
     /**
@@ -260,19 +382,38 @@ class TabManager(
     /**
      * Sekmenin oluşturucusu öldü: WebView'i bırakılır, sekme listede kalır ve
      * adresini korur. Seçildiğinde (ya da geçerli sekmeyse hemen, çağıran
-     * [select] ile) yeni bir WebView'de yeniden yüklenir. Ölü süreçten durum
-     * paketi alınamadığı için geri/ileri geçmişi kaybolur.
+     * [select] ile) yeni bir WebView'de yeniden yüklenir.
+     *
+     * Ölü süreçten durum paketi alınamaz; bunun yerine son iyi paket
+     * ([Tab.lastGoodState]) uyutma paketinin yerine konur ve [wake] onu
+     * mevcut yoldan geri yükler: geçmiş ve kaydırma konumu korunur. Yedek
+     * olarak ölüm anındaki kaydırma konumu [Tab.restoreScrollY]'de saklanır.
+     *
+     * [keepPosition] false ise (aynı sayfa kısa sürede yine öldü) paket ve
+     * konum atılır, sayfa baştan yüklenir: ağır derin konum döngüyü beslemesin.
      *
      * @return sekme geçerli sekmeyse true
      */
-    fun onRendererGone(tab: Tab): Boolean {
+    fun onRendererGone(tab: Tab, keepPosition: Boolean = true): Boolean {
         val web = tab.webView ?: return false
+        val good = tab.lastGoodState
+        val scrollY = web.lastScrollY
+        val url = tab.pageUrl
         liveOrder.remove(tab)
         release(tab)
         WebViewFactory.destroyDead(web)
-        tab.savedState = null
+        if (keepPosition && !tab.isHome) {
+            // Sayfa bitmeden öldüyse elde yalnızca uyandığı uyutma paketi olabilir.
+            tab.savedState = good ?: tab.savedState
+            tab.restoreScrollY = scrollY
+            tab.restoreScrollUrl = url.takeIf { it.isNotEmpty() }
+        } else {
+            tab.savedState = null
+            tab.restoreScrollY = 0
+            tab.restoreScrollUrl = null
+        }
         if (!tab.isHome && tab.pendingUrl == null) {
-            tab.pendingUrl = tab.pageUrl.takeIf { it.isNotEmpty() }
+            tab.pendingUrl = url.takeIf { it.isNotEmpty() }
         }
         return tab === current
     }
@@ -323,6 +464,8 @@ class TabManager(
 
     private companion object {
         const val BLANK = "about:blank"
+        const val MAX_SESSION_URL_CHARS = 8192
+        const val MAX_SESSION_TITLE_CHARS = 200
     }
 
     /**
@@ -354,59 +497,82 @@ class TabManager(
         }
     }
 
+    /**
+     * Gizli olmayan sekmelerin adres + başlık listesini *her zaman* diske
+     * ("son oturum") yazar. [Prefs.restoreTabs] artık yalnızca soğuk açılışta
+     * bu kaydın okunup okunmayacağını belirler; kayıt ayrıca süreç ölümünde
+     * (durum paketi sığmadıysa) yedek olarak kullanılır. Gizli sekmelerin
+     * adresleri diske asla yazılmaz.
+     */
     fun saveSession() {
-        if (!prefs.restoreTabs) {
-            prefs.savedSession = ""
-            return
-        }
-        val nonIncognitoTabs = _tabs.filter { !it.incognito }
-        if (nonIncognitoTabs.isEmpty()) {
-            prefs.savedSession = ""
-            return
-        }
-        try {
+        prefs.savedSession = sessionJson(includeIncognito = false) ?: ""
+    }
+
+    /**
+     * Sekme listesinin JSON hâli: adres, başlık, gizli bayrağı ve geçerli
+     * sekmenin sırası. WebView geçmişi (durum paketi) bilerek alınmaz; hem
+     * büyük hem de `onSaveInstanceState` paketi 1 MB Binder sınırına takılır.
+     * Kaydedilecek sekme yoksa null.
+     */
+    fun sessionJson(includeIncognito: Boolean): String? {
+        val saved = _tabs.filter { includeIncognito || !it.incognito }
+        if (saved.isEmpty()) return null
+        return try {
             val array = org.json.JSONArray()
             var selectedIndex = 0
-            for ((index, tab) in nonIncognitoTabs.withIndex()) {
-                if (tab === current) selectedIndex = index
+            for (tab in saved) {
+                val url = if (tab.isHome) Prefs.HOME_URL else tab.displayUrl()
+                // Dev `data:` adresleri paketi ve dosyayı şişirir; geri
+                // yüklenmeleri de anlamsız. Böyle sekmeler atlanır.
+                if (url.length > MAX_SESSION_URL_CHARS) continue
+                if (tab === current) selectedIndex = array.length()
                 val obj = org.json.JSONObject()
-                val url = tab.displayUrl()
-                obj.put("url", if (tab.isHome) Prefs.HOME_URL else url)
-                obj.put("title", tab.title)
+                obj.put("url", url.ifEmpty { Prefs.HOME_URL })
+                obj.put("title", tab.title.take(MAX_SESSION_TITLE_CHARS))
+                if (tab.incognito) obj.put("incognito", true)
+                if (tab.desktopMode) obj.put("desktop", true)
                 array.put(obj)
             }
+            if (array.length() == 0) return null
             val root = org.json.JSONObject()
             root.put("selectedIndex", selectedIndex)
             root.put("tabs", array)
-            prefs.savedSession = root.toString()
-        } catch (_: Exception) {}
+            root.toString()
+        } catch (_: Exception) {
+            null
+        }
     }
 
-    fun restoreSession(): Boolean {
-        if (!prefs.restoreTabs) return false
-        val sessionStr = prefs.savedSession
-        if (sessionStr.isEmpty()) return false
+    /**
+     * [json] (varsayılan: diskteki son oturum) içindeki sekmeleri açar.
+     * Yalnızca seçili sekme hemen canlanır; diğerleri [Tab.pendingUrl] ile
+     * bekler ve seçildiklerinde yüklenir (1 GB cihazda hepsini aynı anda
+     * WebView'e yüklemek oluşturucu belleğini tüketirdi).
+     *
+     * [Prefs.restoreTabs] burada denetlenmez; ne zaman geri yükleneceğine
+     * çağıran (MainActivity) karar verir.
+     */
+    fun restoreSession(json: String = prefs.savedSession): Boolean {
+        if (json.isEmpty()) return false
 
         return try {
-            val root = org.json.JSONObject(sessionStr)
+            val root = org.json.JSONObject(json)
             val selectedIndex = root.optInt("selectedIndex", 0)
             val array = root.optJSONArray("tabs") ?: return false
             if (array.length() == 0) return false
 
             var selectedTab: Tab? = null
             for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                val url = obj.optString("url", Prefs.HOME_URL)
-                val isSelected = i == selectedIndex
-                val tab = newTab(url, select = false)
+                val obj = array.optJSONObject(i) ?: continue
+                val url = obj.optString("url", "").ifEmpty { Prefs.HOME_URL }
+                val tab = newTab(url, incognito = obj.optBoolean("incognito", false), select = false)
                 tab.title = obj.optString("title", "")
-                if (isSelected) selectedTab = tab
+                tab.desktopMode = obj.optBoolean("desktop", false)
+                if (i == selectedIndex) selectedTab = tab
             }
 
-            val target = selectedTab ?: _tabs.firstOrNull()
-            if (target != null) {
-                select(target)
-            }
+            val target = selectedTab ?: _tabs.firstOrNull() ?: return false
+            select(target)
             true
         } catch (_: Exception) {
             false

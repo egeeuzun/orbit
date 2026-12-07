@@ -77,6 +77,7 @@ class OrbitWebViewClient(
     private fun blockedFor(request: WebResourceRequest, url: String, type: String): WebResourceResponse {
         adblock.onBlocked()
         tab.countBlocked()
+        tab.requests.record(request.url.host, url, type, true)
         callbacks.onBlockedCountChanged(tab)
         if (BuildConfig.DEBUG) Log.d(TAG, "engellendi $url")
         return blockedResponse(request, url, type)
@@ -92,7 +93,15 @@ class OrbitWebViewClient(
         // ЛЮБОЙ main-frame навигации на такой URL (клики, target=_blank,
         // редиректы) — скачивание через DownloadManager, навигация потреблена.
         if (request.isForMainFrame && isFileUrl(request.url)) {
-            DownloadHelper.enqueue(context, request.url.toString(), null, null, null, -1)
+            // Arka plan iş parçacığındayız: `view.url` okunamaz, Referer
+            // WebView'in bu gezinme için hesapladığı başlıktan alınır.
+            val referer = request.requestHeaders
+                ?.entries?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
+            DownloadHelper.enqueue(
+                context, request.url.toString(), null, null, null, -1,
+                cookies = (view as? OrbitWebView)?.cookies,
+                referer = referer
+            )
             return WebResourceResponse(
                 "application/octet-stream",
                 "utf-8",
@@ -134,13 +143,13 @@ class OrbitWebViewClient(
 
         // Ana çerçeve hiçbir zaman engellenmez: gezinmeyi tamamen kırar.
         if (request.isForMainFrame) return null
-        if (tab.allowlisted) return null
-        if (!prefs.adBlockEnabled) return null
 
         val pageUrl = tab.pageUrl
-        if (pageUrl.isEmpty()) return null
-
-        if (!UrlUtils.isHttp(url)) return null
+        if (tab.allowlisted || !prefs.adBlockEnabled || pageUrl.isEmpty() || !UrlUtils.isHttp(url)) {
+            // Engelleme yok; yine de "Ağ istekleri" paneli için sayılır.
+            if (UrlUtils.isHttp(url)) tab.requests.record(host, url, RequestTypes.of(request, url), false)
+            return null
+        }
 
         val type = RequestTypes.of(request, url)
 
@@ -169,7 +178,10 @@ class OrbitWebViewClient(
             }
         }
 
-        if (!blocked) return null
+        if (!blocked) {
+            tab.requests.record(host, url, type, false)
+            return null
+        }
         return blockedFor(request, url, type)
     }
 
@@ -190,6 +202,8 @@ class OrbitWebViewClient(
             "oluşturucu öldü: çöktü=${detail.didCrash()}, " +
                 "öncelik=${detail.rendererPriorityAtExit()}, ${tab.pageUrl}"
         )
+        // Metin buna göre seçilir: çöküş mü, sistemin öldürmesi mi.
+        tab.rendererCrashed = detail.didCrash()
         callbacks.onRendererGone(tab, view)
         return true
     }
@@ -244,6 +258,7 @@ class OrbitWebViewClient(
         // düşer; gerçek gezinme başladığına göre artık gereksiz.
         tab.pendingUrl = null
         tab.blockedOnPage = 0
+        tab.requests.clear()
         // Yeni belge: eski belgenin ses veren çerçeveleri artık yok.
         MediaPlaybackTracker.reset(view)
         // Çeviri belgeye özel; yeni sayfa çevrilmemiş açılır.
@@ -255,6 +270,17 @@ class OrbitWebViewClient(
     }
 
     override fun onPageFinished(view: WebView, url: String) {
+        // Belge başı betiği desteklenmiyorsa site yakınlaştırması burada
+        // uygulanır; destekleniyorsa betik zaten belge başında çalıştı.
+        if (!WebViewFactory.Features.documentStartScript) {
+            val zoom = prefs.pageZoomFor(UrlUtils.host(url))
+            if (zoom != Prefs.PAGE_ZOOM_DEFAULT) WebViewFactory.setPageZoomLive(view, zoom)
+        }
+        // Gizli sekmenin yakınlaştırması diske yazılmadığı için belge başı
+        // betiğinde yok; sayfa bitince uygulanır.
+        if (tab.incognito) {
+            IncognitoProfiles.zoom[UrlUtils.host(url)]?.let { WebViewFactory.setPageZoomLive(view, it) }
+        }
         tab.pageUrl = url
         callbacks.onPageUrlChanged(tab, url)
         callbacks.onPageFinished(tab)

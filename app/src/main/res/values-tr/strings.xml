@@ -100,6 +100,12 @@
     <string name="pref_block_images_sum">Veri ve bellek tasarrufu</string>
     <string name="pref_theme">Tema</string>
     <string name="pref_force_dark">Siteleri koyulaştır</string>
+    <string name="zoom_percent">%%%1$d</string>
+    <string name="zoom">Yakınlaştır</string>
+    <string name="zoom_in">Yakınlaştır</string>
+    <string name="zoom_out">Uzaklaştır</string>
+    <string name="zoom_reset" formatted="false">Yakınlaştırmayı %100\'e sıfırla</string>
+    <string name="reset">Sıfırla</string>
     <string name="pref_url_bar">Adres çubuğu konumu</string>
     <string name="pref_url_bar_sum_auto">Otomatik — tablette üstte, telefonda altta</string>
     <string name="pref_url_bar_sum_top">Her zaman üstte (klasik)</string>
@@ -151,6 +157,13 @@
     <string name="shield_blocked_page">Bu Sayfada Engellendi</string>
     <string name="shield_blocked_total">Toplam Engellendi</string>
     <string name="shield_footer_info">Brave adblock-rust motoru · uBlock Origin listeleri</string>
+    <string name="shield_requests_button">Ağ istekleri</string>
+    <string name="requests_title">Ağ istekleri</string>
+    <string name="requests_summary">%1$d izin verildi · %2$d engellendi · %3$d ana bilgisayar</string>
+    <string name="requests_empty">Bu sayfa için henüz istek kaydedilmedi</string>
+    <string name="requests_row_counts">%1$d izin verildi · %2$d engellendi</string>
+    <string name="requests_more">+%1$d ana bilgisayar daha</string>
+    <string name="requests_blocked_example">Engellenen: %1$s</string>
 
     <!-- Çeviri -->
     <string name="translate_page">Sayfayı Çevir</string>
@@ -201,6 +214,8 @@
     <string name="find_hint">Sayfada ara</string>
     <string name="page_crashed_reloaded">Sayfa bellek yetersizliğinden kapandı, yeniden yükleniyor</string>
     <string name="page_crashed">Sayfa yine bellek yetersizliğinden kapandı. Yeniden denemek için yenile\'ye dokunun</string>
+    <string name="page_renderer_crashed_reloaded">Sayfa çöktü, yeniden yükleniyor</string>
+    <string name="page_renderer_crashed">Sayfa yine çöktü. Yeniden denemek için yenile\'ye dokunun</string>
     <string name="ssl_error">%1$s sitesinin güvenlik sertifikası doğrulanamadı; sayfa açılmadı.</string>
     <string name="ssl_error_old_android">Bu Android sürümünün sertifika deposu eski olabilir.</string>
 </resources>

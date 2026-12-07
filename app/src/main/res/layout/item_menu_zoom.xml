@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menüdeki "Yakınlaştır  −  %100  +" satırı. Düğmeler menüyü kapatmaz. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="20dp"
+    android:paddingEnd="8dp">
+
+    <ImageView
+        android:id="@+id/zoomIcon"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_zoom_in" />
+
+    <TextView
+        android:id="@+id/zoomLabel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/zoom"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="14sp" />
+
+    <ImageButton
+        android:id="@+id/zoomOut"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/zoom_out"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_remove" />
+
+    <TextView
+        android:id="@+id/zoomValue"
+        android:layout_width="56dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackground"
+        android:contentDescription="@string/zoom_reset"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="14sp" />
+
+    <ImageButton
+        android:id="@+id/zoomIn"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/zoom_in"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_add" />
+</LinearLayout>

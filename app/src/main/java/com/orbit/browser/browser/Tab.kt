@@ -27,6 +27,40 @@ class Tab(val id: Long, val incognito: Boolean) {
     /** Henüz WebView oluşturulmadan yüklenmesi istenen adres. */
     var pendingUrl: String? = null
 
+    /**
+     * Canlı WebView'in son iyi durum paketi (geri/ileri geçmişi + kaydırma):
+     * yalnızca sayfa yüklenince, uygulama arka plana geçerken ve sekmeden
+     * çıkılırken alınır ([TabManager.saveGoodState]). Oluşturucu ölürse
+     * [savedState]'e taşınır ve sayfa kaldığı yerden açılır. Sekme uyutulunca
+     * düşer — sekme başına bellekte tek paket kalır. Diske yazılmaz.
+     */
+    var lastGoodState: Bundle? = null
+
+    /**
+     * Oluşturucu ölmeden önceki kaydırma konumu ve o anki adres: durum
+     * paketi konumu geri getiremezse yeniden yükleme bitince bununla
+     * kaydırılır. 0 = geri getirilecek konum yok.
+     */
+    var restoreScrollY: Int = 0
+    var restoreScrollUrl: String? = null
+
+    /**
+     * Oluşturucunun son ölümü ya da ölümden sonraki son otomatik yeniden
+     * yükleme anı (`elapsedRealtime`). Bu ana yakın ikinci ölüm döngü
+     * sayılır: otomatik yükleme ve derin konum geri getirme yapılmaz.
+     */
+    var rendererGoneAt: Long = 0L
+
+    /**
+     * Oluşturucunun son ölümü gerçek bir çöküştü (`RenderProcessGoneDetail
+     * .didCrash()`); false ise sistem (çoğunlukla bellek için) öldürdü.
+     * Kullanıcıya gösterilen metni seçer.
+     */
+    var rendererCrashed: Boolean = false
+
+    /** Oluşturucusu uygulama arka plandayken öldü; öne gelince yüklenecek. */
+    var reloadOnForeground: Boolean = false
+
     /** Arka plan iş parçacığından okunur (istek filtreleme). */
     @Volatile
     var pageUrl: String = ""
@@ -40,6 +74,9 @@ class Tab(val id: Long, val incognito: Boolean) {
 
     /** Başlangıç ekranı gösteriliyor; WebView boş bir belge tutar. */
     var isHome: Boolean = false
+
+    /** Bu sayfanın ana bilgisayar bazında istek özeti ("Ağ istekleri" paneli). */
+    val requests = RequestLog()
 
     private val blocked = AtomicInteger(0)
 

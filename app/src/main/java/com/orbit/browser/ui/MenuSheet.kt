@@ -12,6 +12,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.orbit.browser.R
 import com.orbit.browser.databinding.ItemMenuBinding
+import com.orbit.browser.databinding.ViewMenuNavBinding
+import com.orbit.browser.databinding.ItemMenuZoomBinding
 
 /**
  * Menü. Adres çubuğu alttayken (telefon) alttan açılan sayfa; üstteyken
@@ -26,10 +28,51 @@ class MenuSheet(private val context: Context) {
         val iconRes: Int,
         val label: String,
         val enabled: Boolean = true,
-        val active: Boolean = false
+        val active: Boolean = false,
+        /** Doluysa satır "Yakınlaştır  −  %100  +" denetimi olarak çizilir. */
+        val zoom: Zoom? = null
     )
 
-    fun show(items: List<Item>, onPick: (Int) -> Unit) {
+    /**
+     * Menünün geri / ileri satırı. Telefonda çubukta yer yok; ekran hareketiyle
+     * gezinenler "ileri"ye de buradan ulaşır. `null` ise satır eklenmez
+     * (tablette düğmeler çubukta).
+     */
+    class Nav(
+        val canGoBack: Boolean,
+        val canGoForward: Boolean,
+        val onBack: () -> Unit,
+        val onForward: () -> Unit
+    )
+
+    private fun navRow(nav: Nav, dismiss: () -> Unit): View {
+        val b = ViewMenuNavBinding.inflate(LayoutInflater.from(context))
+        val tint = com.google.android.material.color.MaterialColors.getColor(
+            b.root, com.google.android.material.R.attr.colorOnSurface
+        )
+        b.menuNavBackIcon.setColorFilter(tint)
+        b.menuNavForwardIcon.setColorFilter(tint)
+        fun bind(enabled: Boolean, view: View, icon: View, label: View, action: () -> Unit) {
+            val a = if (enabled) 1f else 0.38f
+            icon.alpha = a
+            label.alpha = a
+            view.isEnabled = enabled
+            if (enabled) view.setOnClickListener { dismiss(); action() } else view.isClickable = false
+        }
+        bind(nav.canGoBack, b.menuNavBack, b.menuNavBackIcon, b.menuNavBackLabel, nav.onBack)
+        bind(nav.canGoForward, b.menuNavForward, b.menuNavForwardIcon, b.menuNavForwardLabel, nav.onForward)
+        return b.root
+    }
+
+    /**
+     * Menüdeki yakınlaştırma denetimi. [step] −1 / +1 ile bir basamak, 0 ile
+     * %100'e döner ve yeni değeri verir. Düğmeler menüyü kapatmaz; kullanıcı
+     * sayfanın büyüdüğünü menü açıkken görür.
+     */
+    class Zoom(val percent: Int, val step: (Int) -> Int)
+
+
+    fun show(items: List<Item>, nav: Nav? = null, onPick: (Int) -> Unit) {
         val dialog = BottomSheetDialog(context)
         val density = context.resources.displayMetrics.density
 
@@ -55,7 +98,32 @@ class MenuSheet(private val context: Context) {
             dialog.dismiss()
             onPick(id)
         }
-        root.addView(list)
+        val navView = nav?.let { navRow(it) { dialog.dismiss() } }
+        if (navView == null) {
+            root.addView(list)
+        } else {
+            // Satır listenin ALTINDA, baş parmağın yetiştiği yerde durur. Uzun
+            // listenin satırı ekran dışına itmemesi için liste sınırlandırılır.
+            list.measure(
+                View.MeasureSpec.makeMeasureSpec(context.resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val cap = (context.resources.displayMetrics.heightPixels * 0.9f - 100 * density).toInt()
+            val h = minOf(list.measuredHeight, cap.coerceAtLeast((120 * density).toInt()))
+            root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            root.addView(
+                View(context).apply {
+                    setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(
+                        this, com.google.android.material.R.attr.colorOutlineVariant))
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, density.toInt().coerceAtLeast(1)).apply {
+                    topMargin = (4 * density).toInt()
+                    bottomMargin = (4 * density).toInt()
+                }
+            )
+            root.addView(navView, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
 
         dialog.setContentView(root)
         // Tablet ve yatay ekranlarda `BottomSheetDialog` küçük bir "peek"
@@ -72,7 +140,7 @@ class MenuSheet(private val context: Context) {
      * [anchor]'ın altında, sağ kenarına hizalı açılır menü. Pencerenin altına
      * sığmazsa liste kaydırılır.
      */
-    fun showAsDropdown(anchor: View, items: List<Item>, onPick: (Int) -> Unit) {
+    fun showAsDropdown(anchor: View, items: List<Item>, nav: Nav? = null, onPick: (Int) -> Unit) {
         val density = context.resources.displayMetrics.density
         val width = (MENU_WIDTH_DP * density).toInt()
         val margin = (8 * density).toInt()
@@ -88,10 +156,9 @@ class MenuSheet(private val context: Context) {
             popup.dismiss()
             onPick(id)
         }
-        list.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
+        val exactWidth = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        list.measure(exactWidth, unbounded)
 
         // Düğmenin altından pencerenin görünür altına kadar olan yer.
         val frame = android.graphics.Rect()
@@ -99,9 +166,31 @@ class MenuSheet(private val context: Context) {
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
         val available = frame.bottom - (loc[1] + anchor.height) - margin
-        val height = minOf(list.measuredHeight, available.coerceAtLeast(margin * 12))
+        val maxHeight = available.coerceAtLeast(margin * 12)
 
-        popup = android.widget.PopupWindow(list, width, height, true).apply {
+        // Üst düzende menü yukarıdan açılır; geri/ileri satırı en üstte,
+        // parmağın ilk düştüğü yerde. Liste kalan yerle sınırlanır.
+        val navView = nav?.let { navRow(it) { popup.dismiss() } }
+        val content: View
+        val height: Int
+        if (navView == null) {
+            content = list
+            height = minOf(list.measuredHeight, maxHeight)
+        } else {
+            navView.measure(exactWidth, unbounded)
+            val listHeight = minOf(list.measuredHeight, (maxHeight - navView.measuredHeight).coerceAtLeast(margin * 8))
+            content = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(navView, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = margin / 2
+                })
+                addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight))
+            }
+            height = navView.measuredHeight + margin / 2 + listHeight
+        }
+
+        popup = android.widget.PopupWindow(content, width, height, true).apply {
             // Şekilli zemin hem rengi hem de gölgenin yuvarlak sınırını verir;
             // zemin olmadan eski API'lerde dışarı dokununca kapanmıyor.
             setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.bg_popup_menu))
@@ -118,13 +207,27 @@ class MenuSheet(private val context: Context) {
     private class Adapter(
         val items: List<Item>,
         val onPick: (Int) -> Unit
-    ) : RecyclerView.Adapter<Holder>() {
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            Holder(ItemMenuBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        override fun getItemViewType(position: Int) =
+            if (items[position].zoom != null) TYPE_ZOOM else TYPE_ITEM
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val inflater = LayoutInflater.from(parent.context)
+            return if (viewType == TYPE_ZOOM) {
+                ZoomHolder(ItemMenuZoomBinding.inflate(inflater, parent, false))
+            } else {
+                Holder(ItemMenuBinding.inflate(inflater, parent, false))
+            }
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = items[position]
+            if (holder is ZoomHolder) {
+                bindZoom(holder, item)
+                return
+            }
+            holder as Holder
             holder.binding.menuIcon.setImageResource(item.iconRes)
             holder.binding.menuLabel.text = item.label
             holder.itemView.isEnabled = item.enabled
@@ -151,8 +254,43 @@ class MenuSheet(private val context: Context) {
             )
         }
 
+        private fun bindZoom(holder: ZoomHolder, item: Item) {
+            val zoom = item.zoom ?: return
+            val b = holder.binding
+            val context = b.root.context
+            val tint = com.google.android.material.color.MaterialColors.getColor(
+                b.root, com.google.android.material.R.attr.colorOnSurface
+            )
+            b.zoomIcon.setColorFilter(tint)
+            b.zoomOut.setColorFilter(tint)
+            b.zoomIn.setColorFilter(tint)
+            b.zoomLabel.text = item.label
+            b.root.alpha = if (item.enabled) 1f else 0.38f
+
+            fun show(percent: Int) {
+                b.zoomValue.text = context.getString(R.string.zoom_percent, percent)
+                val levels = com.orbit.browser.data.Prefs.PAGE_ZOOM_LEVELS
+                b.zoomOut.isEnabled = item.enabled && percent > levels.first()
+                b.zoomIn.isEnabled = item.enabled && percent < levels.last()
+                b.zoomOut.alpha = if (b.zoomOut.isEnabled) 1f else 0.38f
+                b.zoomIn.alpha = if (b.zoomIn.isEnabled) 1f else 0.38f
+            }
+            show(zoom.percent)
+            b.zoomValue.isEnabled = item.enabled
+            b.zoomOut.setOnClickListener { show(zoom.step(-1)) }
+            b.zoomIn.setOnClickListener { show(zoom.step(1)) }
+            b.zoomValue.setOnClickListener { show(zoom.step(0)) }
+        }
+
         override fun getItemCount() = items.size
+
+        companion object {
+            const val TYPE_ITEM = 0
+            const val TYPE_ZOOM = 1
+        }
     }
 
     private class Holder(val binding: ItemMenuBinding) : RecyclerView.ViewHolder(binding.root)
+
+    private class ZoomHolder(val binding: ItemMenuZoomBinding) : RecyclerView.ViewHolder(binding.root)
 }

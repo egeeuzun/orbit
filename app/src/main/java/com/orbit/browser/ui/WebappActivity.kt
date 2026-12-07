@@ -81,7 +81,11 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         web.webChromeClient = OrbitChromeClient(tab, this)
         web.setDownloadListener { url, ua, disposition, mime, size ->
             try {
-                DownloadHelper.enqueue(this, url, ua, disposition, mime, size)
+                DownloadHelper.enqueue(
+                    this, url, ua, disposition, mime, size,
+                    cookies = web.cookies,
+                    referer = web.url
+                )
             } catch (_: Throwable) {
                 // İndirme kuyruğu kullanılamıyorsa sayfa akışını bozma.
             }

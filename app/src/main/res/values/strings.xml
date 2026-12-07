@@ -119,6 +119,11 @@
     <string name="saved">Saved</string>
     <string name="pref_theme">Theme</string>
     <string name="pref_force_dark">Force dark mode for web pages</string>
+    <string name="zoom_percent">%1$d%%</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="zoom_reset" formatted="false">Reset zoom to 100%</string>
     <string name="pref_url_bar">Address bar position</string>
     <string name="pref_url_bar_sum_auto">Auto — top on tablets, bottom on phones</string>
     <string name="pref_url_bar_sum_top">Always at the top (classic)</string>
@@ -171,6 +176,13 @@
     <string name="shield_blocked_page">Blocked on this Page</string>
     <string name="shield_blocked_total">Total Blocked</string>
     <string name="shield_footer_info">Brave adblock-rust engine · uBlock Origin lists</string>
+    <string name="shield_requests_button">Network requests</string>
+    <string name="requests_title">Network requests</string>
+    <string name="requests_summary">%1$d allowed · %2$d blocked · %3$d hosts</string>
+    <string name="requests_empty">No requests recorded for this page yet</string>
+    <string name="requests_row_counts">%1$d allowed · %2$d blocked</string>
+    <string name="requests_more">+%1$d more hosts</string>
+    <string name="requests_blocked_example">Blocked: %1$s</string>
 
     <!-- Translation -->
     <string name="translate_page">Translate Page</string>
@@ -222,6 +234,8 @@
     <string name="find_hint">Find in page</string>
     <string name="page_crashed_reloaded">The page was closed to free memory and is reloading</string>
     <string name="page_crashed">The page was closed again to free memory. Tap reload to try again</string>
+    <string name="page_renderer_crashed_reloaded">The page crashed and is reloading</string>
+    <string name="page_renderer_crashed">The page crashed again. Tap reload to try again</string>
     <string name="ssl_error">Could not verify the security certificate of %1$s; the page was not opened.</string>
     <string name="ssl_error_old_android">This Android version\'s certificate store may be out of date.</string>
 </resources>

@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
@@ -100,6 +101,7 @@ object WebViewFactory {
         }
 
         applyTheme(web, prefs)
+        applyPageZoom(web, prefs)
         applySafeBrowsing(s, prefs)
         applyCosmeticRuntime(context, web, prefs)
         applyPerfRuntime(context, web, prefs)
@@ -111,7 +113,9 @@ object WebViewFactory {
         // çalınırken çıksın diye sayfanın oynatma durumu izlenir.
         MediaPlaybackTracker.attach(web)
 
-        (incognitoCookies ?: CookieManager.getInstance()).apply {
+        val cookies = incognitoCookies ?: CookieManager.getInstance()
+        web.cookies = cookies
+        cookies.apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(web, !prefs.blockThirdPartyCookies)
         }
@@ -168,6 +172,59 @@ object WebViewFactory {
     }
 
     /**
+     * Menüdeki "Yakınlaştır": site başına kayıtlı sayfa yakınlaştırmasını
+     * yeni belgelere belge başında uygular. Pinch'ten farklı olarak sayfa
+     * CSS `zoom` ile yeniden dizilir; yana taşmaz (Chrome/Brave gibi).
+     *
+     * Betik site haritasını içinde taşır ve yalnızca harita değişince
+     * yeniden kaydedilir; hiçbir site ayarlı değilse betik yoktur.
+     */
+    fun applyPageZoom(web: WebView, prefs: Prefs) {
+        if (!Features.documentStartScript) return
+        val map = prefs.pageZoom
+        val existing = web.getTag(R.id.orbit_page_zoom_script) as? PerfScript
+        val script = if (map.isEmpty()) "" else buildPageZoomScript(map)
+        if (existing?.source == script) return
+        try {
+            existing?.handler?.remove()
+        } catch (_: Throwable) {
+        }
+        web.setTag(R.id.orbit_page_zoom_script, null)
+        if (script.isEmpty()) return
+        try {
+            val handler = WebViewCompat.addDocumentStartJavaScript(web, script, setOf("*"))
+            web.setTag(R.id.orbit_page_zoom_script, PerfScript(script, handler))
+        } catch (t: Throwable) {
+            Log.w(TAG, "Sayfa yakınlaştırma betiği eklenemedi: ${t.message}")
+        }
+    }
+
+    /** Açık belgenin yakınlaştırmasını yenilemeden değiştirir. */
+    fun setPageZoomLive(web: WebView, percent: Int) {
+        web.evaluateJavascript("$PAGE_ZOOM_FN($percent);", null)
+    }
+
+    private fun buildPageZoomScript(map: Map<String, Int>): String {
+        val sb = StringBuilder("(function(){if(window.top!==window)return;var Z={")
+        map.entries.joinTo(sb, ",") { (h, p) -> "\"${h.replace("\"", "")}\":$p" }
+        sb.append("};var p=Z[location.hostname];if(p)").append(PAGE_ZOOM_FN).append("(p);})();")
+        return sb.toString()
+    }
+
+    /**
+     * Sayfa yakınlaştırmasını kuran işlev. `<html>`'in satır içi stiline
+     * değil ayrı bir `<style>`'a yazılır: siteler `documentElement.style`'ı
+     * ezebiliyor. Yalnızca üst belgeye uygulanır; iframe'ler zaten onunla
+     * birlikte ölçeklenir, ayrıca yakınlaştırılırsa katlanırdı.
+     */
+    private const val PAGE_ZOOM_FN =
+        "(function(p){var d=document,r=d.documentElement;if(!r)return;" +
+            "var s=d.getElementById('__orbit_zoom');" +
+            "if(p===100){if(s)s.remove();return;}" +
+            "if(!s){s=d.createElement('style');s.id='__orbit_zoom';(d.head||r).appendChild(s);}" +
+            "s.textContent='html{zoom:'+p+'% !important}';})"
+
+    /**
      * Safe Browsing her gezinmeye bir denetim turu ekler; zayıf cihazlarda
      * bu, adres girildikten sonraki ilk baytın gecikmesinde hissedilir.
      * Varsayılan açık kalır, isteyen Ayarlar > Gizlilik'ten kapatabilir.
@@ -215,16 +272,31 @@ object WebViewFactory {
     }
 
     /**
-     * Приоритет WebView-рендерера (API 29+): активное окно реже вытесняется
-     * системой на слабых устройствах.
+     * Oluşturucu önceliği (API 26+).
+     *
+     * Eskiden `(IMPORTANT, false)` veriliyordu; bu WebView'in varsayılanı,
+     * yani etkisizdi: oluşturucu uygulama arka plandayken de ana sürece
+     * bağlı kalıyor, bellek baskısında sistem önce oluşturucuyu, hemen
+     * ardından (aynı öneme sahip olduğu için) uygulamanın kendisini
+     * öldürüyordu. `waivedWhenNotVisible = true` ile uygulama görünmezken
+     * bağ bırakılır: sistem ana süreçten *önce* oluşturucuyu öldürür, sekme
+     * ise öne gelince yeniden yüklenir.
+     *
+     * Arka planda ses çalarken ([keepWhenHidden]) bağ korunur; yoksa radyo
+     * ilk bellek baskısında susardı. Optimizasyon paketi kapalıysa WebView
+     * varsayılanına dönülür (ayar sonradan kapatılmış olabilir).
      */
-    private fun applyRendererPriority(web: WebView, prefs: Prefs) {
-        if (!prefs.optimizations) return
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-            } catch (_: Throwable) {
-            }
+    fun applyRendererPriority(
+        web: WebView,
+        prefs: Prefs,
+        keepWhenHidden: Boolean = MediaPlaybackTracker.isAudioPlaying(web.context) ||
+            com.orbit.browser.media.MediaKeepAliveService.userPaused
+    ) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val waived = prefs.optimizations && !keepWhenHidden
+        try {
+            web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, waived)
+        } catch (_: Throwable) {
         }
     }
 
@@ -366,6 +438,10 @@ object WebViewFactory {
         web.removeJavascriptInterface("OrbitCosmetic")
         PageTranslator.detach(web)
         MediaPlaybackTracker.detach(web)
+        // İstemciler Tab ve MainActivity'ye referans taşır; yok edilen WebView'e
+        // bağlı kalan her geri çağrı o nesneleri bir sonraki GC'ye kadar tutar.
+        web.webViewClient = WebViewClient()
+        web.webChromeClient = null
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
     }

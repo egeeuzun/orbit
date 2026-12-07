@@ -103,5 +103,11 @@
             android:name=".media.MediaKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- WebView'in Chromium metrik toplama/yükleme işini kapatır (CPU, disk,
+             ağ ve gizlilik). -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
     </application>
 </manifest>

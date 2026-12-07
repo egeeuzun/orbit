@@ -17,6 +17,7 @@ class ShieldSheet(
     private val blockedOnPage: Int,
     private val blockedTotal: Long,
     private val isProtectionActive: Boolean,
+    private val onShowRequests: () -> Unit,
     private val onToggleProtection: (active: Boolean) -> Unit
 ) {
 
@@ -52,6 +53,11 @@ class ShieldSheet(
             applyState(isChecked)
             dialog.dismiss()
             onToggleProtection(isChecked)
+        }
+
+        binding.shieldRequestsButton.setOnClickListener {
+            dialog.dismiss()
+            onShowRequests()
         }
 
         dialog.behavior.skipCollapsed = true

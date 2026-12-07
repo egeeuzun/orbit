@@ -1,5 +1,6 @@
 package com.orbit.browser.browser
 
+import android.content.Context
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -42,8 +43,18 @@ object IncognitoProfiles {
         }
     }
 
+    /**
+     * Gizli sekmelerde seçilen site yakınlaştırmaları (host → yüzde). Diske
+     * yazılmaz, böylece gizli sekmede açılan siteler ayarlarda iz bırakmaz;
+     * oturum bitince silinir.
+     */
+    val zoom = HashMap<String, Int>()
+
     /** Açık gizli oturumun profil adı; gizli sekme yoksa null. */
     private var sessionName: String? = null
+
+    /** Bu süreçte bir gizli WebView'in bağlandığı, henüz bitmemiş bir oturum var mı? */
+    val hasSession: Boolean get() = sessionName != null
 
     /**
      * Yeni gizli WebView'i oturumun profiline bağlar ve o profilin çerez
@@ -71,21 +82,68 @@ object IncognitoProfiles {
      * Son gizli sekme kapandı: profilin verisi hemen silinir ve sonraki gizli
      * sekme için yeni bir profil açılır. Profilin kendisi bu süreçte
      * silinemediği için diskteki boş kabuğu bir sonraki açılışta gider.
+     *
+     * HTTP önbelleği de silinir: gizli sekme `LOAD_NO_CACHE`e rağmen önbelleğe
+     * yazıyor ve `Profile` API'sinde önbelleği silen bir çağrı yok; yalnızca
+     * `WebView.clearCache` (WebView'in profili için) var. Oturumun son
+     * WebView'i yok edilmeden önce temizlendiyse [cacheCleared] true verilir.
+     * Değilse (son gizli sekme uyutulmuş ya da oluşturucusu ölmüştü, ya da
+     * [context] ile tüm sekmeler kapatılıyor) profile bağlı geçici bir WebView
+     * üzerinden temizlenir; dosyaları doğrudan silmek, profil yüklüyken
+     * çalışan ağ hizmetinin önbellek dizininin altından çekmek olurdu.
      */
-    fun endSession() {
-        val name = sessionName ?: return
+    fun endSession(context: Context, cacheCleared: Boolean) {
+        zoom.clear()
+        val name = sessionName
         sessionName = null
-        if (!supported) return
+        if (!supported) {
+            // Ayrı profil yok: gizli sekme varsayılan profilin önbelleğine
+            // yazdı. Canlı WebView'deki eski davranışla aynı şekilde temizlenir.
+            if (!cacheCleared) clearHttpCache(context, null)
+            return
+        }
+        // Bu oturumda hiç gizli WebView kurulmadıysa silinecek bir şey yok.
+        name ?: return
         try {
-            val profile = ProfileStore.getInstance().getProfile(name) ?: return
-            profile.cookieManager.apply {
-                removeAllCookies(null)
-                flush()
+            ProfileStore.getInstance().getProfile(name)?.let { profile ->
+                profile.cookieManager.apply {
+                    removeAllCookies(null)
+                    flush()
+                }
+                profile.webStorage.deleteAllData()
+                profile.geolocationPermissions.clearAll()
             }
-            profile.webStorage.deleteAllData()
-            profile.geolocationPermissions.clearAll()
         } catch (t: Throwable) {
             Log.w(TAG, "Gizli profil temizlenemedi", t)
+        }
+        if (!cacheCleared) clearHttpCache(context, name)
+    }
+
+    /**
+     * [profileName] profilinin (null: varsayılan profil) disk önbelleğini
+     * geçici, hiç gezinmemiş bir WebView ile siler. Silme Chromium'da profil
+     * düzeyinde ve eşzamansız yürür; WebView'in hemen yok edilmesi onu
+     * kesmez (kapanan son gizli sekmede de aynı sıra izleniyordu). Hiçbir
+     * sayfa yüklenmez; maliyet görünümün kurulup yok edilmesidir ve gizli
+     * oturum başına bir kez, yalnızca son gizli sekmenin WebView'i yoksa
+     * ödenir. Başarısız olursa (ya da süreç silme bitmeden ölürse) ayrı
+     * profildeki kalıntı bir sonraki açılışta [purgeStale] ile profil
+     * dizininin tamamıyla birlikte gider.
+     */
+    private fun clearHttpCache(context: Context, profileName: String?) {
+        var temp: WebView? = null
+        try {
+            temp = WebView(context)
+            // Profil, WebView'e başka hiçbir şey yapılmadan önce bağlanmalı.
+            if (profileName != null) WebViewCompat.setProfile(temp, profileName)
+            temp.clearCache(true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Gizli profilin önbelleği silinemedi", t)
+        } finally {
+            try {
+                temp?.destroy()
+            } catch (_: Throwable) {
+            }
         }
     }
 

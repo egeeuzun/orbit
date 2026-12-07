@@ -198,8 +198,12 @@ class AdblockService private constructor(context: Context) {
     // ------------------------------------------------------------------ iç işleyiş
 
     private fun maybeAutoUpdate() {
-        val age = System.currentTimeMillis() - prefs.lastListUpdate
-        if (age > UPDATE_INTERVAL_MS) {
+        val now = System.currentTimeMillis()
+        // Çevrimdışıyken `lastListUpdate` ilerlemez; yine de her açılışta ağ
+        // denenmesin diye son denemeden bu yana RETRY_INTERVAL_MS beklenir.
+        if (now - prefs.lastListUpdate > UPDATE_INTERVAL_MS &&
+            now - prefs.lastListAttempt > RETRY_INTERVAL_MS
+        ) {
             io.execute {
                 try {
                     refreshNow(force = false)
@@ -213,6 +217,8 @@ class AdblockService private constructor(context: Context) {
     private fun refreshNow(force: Boolean): Boolean {
         publish(State.LOADING)
         filtersDir.mkdirs()
+        val stampBefore = currentStamp()
+        prefs.lastListAttempt = System.currentTimeMillis()
         var downloaded = 0
         for (id in prefs.enabledLists) {
             val list = FilterLists.byId(id) ?: continue
@@ -221,7 +227,7 @@ class AdblockService private constructor(context: Context) {
                 System.currentTimeMillis() - target.lastModified() < UPDATE_INTERVAL_MS
             ) continue
             try {
-                if (download(list.url, target)) downloaded++
+                if (download(list.url, target) != Download.FAILED) downloaded++
             } catch (t: Throwable) {
                 Log.w(TAG, "${list.id} indirilemedi: ${t.message}")
             }
@@ -234,13 +240,22 @@ class AdblockService private constructor(context: Context) {
                 System.currentTimeMillis() - target.lastModified() < UPDATE_INTERVAL_MS
             ) continue
             try {
-                if (download(url, target)) downloaded++
+                if (download(url, target) != Download.FAILED) downloaded++
             } catch (t: Throwable) {
                 Log.w(TAG, "Özel liste $url indirilemedi: ${t.message}")
             }
         }
         if (downloaded > 0) prefs.lastListUpdate = System.currentTimeMillis()
-        return rebuildFromDisk(currentStamp())
+        // Hiçbir dosya değişmediyse (çevrimdışı, ya da sunucu aynı içeriği
+        // verdi) motor zaten güncel: 55-178 MB'lık tam derleme boşuna olur.
+        val stampAfter = currentStamp()
+        if (stampAfter == stampBefore && stampAfter == prefs.engineStamp &&
+            engineFile.isFile && engine.isValid()
+        ) {
+            publish(State.READY)
+            return true
+        }
+        return rebuildFromDisk(stampAfter)
     }
 
     /**
@@ -416,16 +431,41 @@ class AdblockService private constructor(context: Context) {
      * için Java yığınında ~10 MB). Önce geçici dosyaya yazılır; indirme
      * yarıda kalır ya da liste anlamsız derecede kısaysa eski dosya korunur.
      *
-     * @return yeni liste yerine konduysa true
+     * İçerik eskisiyle aynıysa dosya yerinde bırakılır: `renameTo` değiştirilme
+     * zamanını yeniler, damga değişir ve motor boş yere baştan derlenirdi.
      */
-    private fun download(url: String, target: File): Boolean {
+    private fun download(url: String, target: File): Download {
         val tmp = File(target.path + ".part")
         try {
             tmp.bufferedWriter().use { out -> fetchInto(url, out, 0) }
-            if (tmp.length() <= MIN_LIST_BYTES) return false
-            return tmp.renameTo(target)
+            if (tmp.length() <= MIN_LIST_BYTES) return Download.FAILED
+            if (target.isFile && sameContent(tmp, target)) return Download.UNCHANGED
+            return if (tmp.renameTo(target)) Download.REPLACED else Download.FAILED
         } finally {
             if (tmp.exists()) tmp.delete()
+        }
+    }
+
+    private enum class Download { FAILED, UNCHANGED, REPLACED }
+
+    private fun sameContent(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        a.inputStream().buffered(64 * 1024).use { x ->
+            b.inputStream().buffered(64 * 1024).use { y ->
+                val bx = ByteArray(32 * 1024)
+                val by = ByteArray(32 * 1024)
+                while (true) {
+                    val n = x.read(bx)
+                    if (n < 0) return true
+                    var got = 0
+                    while (got < n) {
+                        val m = y.read(by, got, n - got)
+                        if (m < 0) return false
+                        got += m
+                    }
+                    for (i in 0 until n) if (bx[i] != by[i]) return false
+                }
+            }
         }
     }
 
@@ -514,6 +554,7 @@ class AdblockService private constructor(context: Context) {
 
         private const val BUNDLED_LIST = "default_filters.txt"
         private const val UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
+        private const val RETRY_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val MIN_LIST_BYTES = 256
 
         /** Bir liste kendi içinde başka listeleri çağırabilir; döngüye karşı sınır. */

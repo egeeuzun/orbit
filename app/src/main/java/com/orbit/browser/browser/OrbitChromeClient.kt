@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -35,6 +36,9 @@ class OrbitChromeClient(
         fun onHideCustomView()
         fun onFileChooser(callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean
     }
+
+    /** Varsayılan uygulama her `console.log`'u logcat'e basıyor; sessizce yutulur. */
+    override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
 
     override fun onProgressChanged(view: WebView, newProgress: Int) {
         tab.progress = newProgress

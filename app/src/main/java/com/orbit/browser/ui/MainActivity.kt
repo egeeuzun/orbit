@@ -144,6 +144,11 @@ class MainActivity : AppCompatActivity(),
      */
     private val mediaStateListener = MediaPlaybackTracker.Listener { playing ->
         if (foreground || isFinishing) return@Listener
+        // Arka planda ses başladı/bitti: oluşturucu ses sürerken korunur,
+        // susunca yine ana süreçten önce öldürülebilir olur.
+        if (::tabs.isInitialized) {
+            tabs.updateRendererPriority(playing || MediaKeepAliveService.userPaused)
+        }
         if (playing) {
             startMediaService()
         } else if (!MediaKeepAliveService.userPaused) {
@@ -202,6 +207,11 @@ class MainActivity : AppCompatActivity(),
             chromeHost = this,
             onDownload = ::startDownload
         )
+        // Kapanan sekmenin bekleyen yeniden yükleme/kaydırma işleri iptal edilir.
+        tabs.onTabClosed = { tab ->
+            if (recoveryTab === tab) recoveryTab = null
+            recoveryHandler.removeCallbacksAndMessages(tab)
+        }
 
         setupUrlBar()
         setupNavBar()
@@ -209,11 +219,18 @@ class MainActivity : AppCompatActivity(),
         setupHome()
         setupBackHandling()
 
-        val initialUrl = startUrl(intent)
-        if (initialUrl != null) {
-            tabs.newTab(initialUrl)
-        } else if (!tabs.restoreSession()) {
-            tabs.newTab(prefs.homePage)
+        // Önce recreate()/süreç ölümü: sekmeler [Prefs.restoreTabs]'tan
+        // bağımsız geri gelir. Bu durumda `intent` hâlâ ilk açılışın
+        // ACTION_VIEW'idir; yeniden açılmamalı, sekmesi zaten listede.
+        val restoredFromState = savedInstanceState != null && restoreInstanceTabs(savedInstanceState)
+        if (!restoredFromState) {
+            val initialUrl = startUrl(intent)
+            if (initialUrl != null) {
+                tabs.newTab(initialUrl)
+            } else if (!(prefs.restoreTabs && tabs.restoreSession())) {
+                // Ayar kapalıysa soğuk açılış temiz başlar (eski davranış).
+                tabs.newTab(prefs.homePage)
+            }
         }
         refreshChrome()
         warmUpWebView()
@@ -330,7 +347,19 @@ class MainActivity : AppCompatActivity(),
         // çıkıldığında "Orbit ses çalıyor" demek yanlıştı. Süreci ancak
         // sayfa duyulabilir bir medya çaldığını bildirdiğinde canlı tutuyoruz.
         foreground = false
-        if (!isFinishing && MediaPlaybackTracker.isAudioPlaying(this)) {
+        // Arka planda oluşturucu yeniden başlatılmaz: bekleyen gecikmeli
+        // yükleme öne gelince yapılır.
+        recoveryTab?.let {
+            it.reloadOnForeground = true
+            cancelRecovery()
+        }
+        val audio = !isFinishing && MediaPlaybackTracker.isAudioPlaying(this)
+        if (!isFinishing) {
+            // Oluşturucu arka planda ölürse sayfa buradan geri gelir.
+            tabs.current?.let { tabs.saveGoodState(it) }
+            tabs.updateRendererPriority(audio || MediaKeepAliveService.userPaused)
+        }
+        if (audio) {
             startMediaService()
         } else if (!isFinishing && !isChangingConfigurations) {
             // Ses yoksa arka plandaki sayfanın çalışmasına gerek yok.
@@ -343,13 +372,82 @@ class MainActivity : AppCompatActivity(),
         foreground = true
         // Uygulama ön plana dönünce keepalive gereksiz — bildirim susar.
         MediaKeepAliveService.stop(this)
-        if (::tabs.isInitialized) tabs.resumeFromBackground()
+        if (::tabs.isInitialized) {
+            tabs.resumeFromBackground()
+            resumeCrashedTab()
+        }
+    }
+
+    /**
+     * Oluşturucusu arka plandayken ölen geçerli sekme şimdi yüklenir.
+     *
+     * Karar bayrağa değil duruma dayanır: seçili sekmenin canlı WebView'i
+     * yoksa ve yüklenmeyi bekleyen bir sayfası varsa ([TabManager.isDormant])
+     * yükleme planlanır. Tek istisna döngü koruması: sekme ön planda kısa
+     * süre önce ikinci kez öldüyse ve bayrak yoksa "yenile'ye dokun"
+     * durumunda kalır.
+     */
+    private fun resumeCrashedTab() {
+        val tab = tabs.current ?: return
+        if (!tabs.isDormant(tab)) {
+            // Zaten canlı (ör. kullanıcı yeniledi) ya da boş başlangıç sekmesi.
+            tab.reloadOnForeground = false
+            return
+        }
+        if (recoveryTab === tab) return
+        val sinceGone = android.os.SystemClock.elapsedRealtime() - tab.rendererGoneAt
+        if (!tab.reloadOnForeground && sinceGone < RENDERER_RETRY_WINDOW_MS) return
+        // İlk kare çizilsin, bellek de toparlanmışsa hemen yüklensin.
+        scheduleRecovery(tab, RENDERER_RESUME_DELAY_MS)
+        toast(rendererGoneText(tab, reloading = true))
+        // Boş sayfadaki durum yazısı "yükleniyor"a döner.
+        refreshChrome()
+    }
+
+    /**
+     * recreate() (gece modu, adres çubuğu konumu) ve sistemin arka plandaki
+     * süreci bellek yüzünden öldürmesi için sekme listesi pakete yazılır.
+     *
+     * Gizli sekmeler yalnızca bu pakette taşınır: paket sistem sürecinin
+     * belleğinde durur, diske yazılmaz ve görev kapatılınca atılır. Gizli
+     * oturumun çerez/depolaması yine de korunmaz (onDestroy → closeAll
+     * profili temizler); sekme adresi yeni, boş bir gizli profilde açılır.
+     *
+     * Liste Binder sınırına (≈1 MB, pakette metin iki bayt/karakter) göre
+     * çok büyükse pakete yalnızca "diskten yükle" işareti konur; o zaman
+     * gizli sekmeler geri gelmez.
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::tabs.isInitialized) return
+        tabs.saveSession()
+        val json = tabs.sessionJson(includeIncognito = true)
+        if (json != null && json.length <= MAX_STATE_SESSION_CHARS) {
+            outState.putString(STATE_TABS, json)
+        } else {
+            outState.putBoolean(STATE_TABS_ON_DISK, true)
+        }
+    }
+
+    /** [onSaveInstanceState]'in yazdığı sekmeleri açar; paket boşsa false. */
+    private fun restoreInstanceTabs(state: Bundle): Boolean {
+        val json = state.getString(STATE_TABS)
+        if (json != null) return tabs.restoreSession(json)
+        if (state.getBoolean(STATE_TABS_ON_DISK, false)) return tabs.restoreSession()
+        return false
     }
 
     override fun onDestroy() {
+        // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
+        recoveryTab = null
+        recoveryHandler.removeCallbacksAndMessages(null)
         MediaPlaybackTracker.clearListener(mediaStateListener)
         adblock.removeListener(engineListener)
         if (prefs.clearOnExit && isFinishing) BrowsingData.clear(this)
+        // Kullanıcı tarayıcıdan çıktı ve geri yükleme kapalı: diskteki son
+        // oturum artık okunmayacak, adresler orada kalmasın. (recreate ve
+        // süreç ölümünde isFinishing false olur / onDestroy hiç çağrılmaz.)
+        if (isFinishing && !prefs.restoreTabs) prefs.savedSession = ""
         tabs.closeAll()
         super.onDestroy()
     }
@@ -413,6 +511,11 @@ class MainActivity : AppCompatActivity(),
         if (level >= TRIM_MEMORY_RUNNING_LOW) tabs.trimMemory(critical)
         // Favicon önbelleği (1–4 MB) diskten yeniden doldurulabilir.
         if (level >= TRIM_MEMORY_RUNNING_LOW) FaviconStore.trimMemory()
+        // Sekme geçişi yer tutucuları (en fazla 2 × ~0,6 MB) orta/yüksek
+        // baskıda bırakılır; yoksa geçiş eski davranışla (boş kap) olur.
+        if (level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+            tabs.dropSnapshots()
+        }
         // Süreç öldürülmenin eşiğindeyse istek kararı önbelleği de bırakılır;
         // içerik sonraki sayfada zaten yeniden dolar.
         if (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL) {
@@ -515,7 +618,17 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    /** Geri/ileri düğmeleri çubukta mı (tablet genişliği), yoksa menüde mi (telefon)? */
+    private val navButtonsInBar: Boolean
+        get() = resources.configuration.smallestScreenWidthDp >= Prefs.TABLET_SW_THRESHOLD_DP
+
     private fun setupNavBar() {
+        if (navButtonsInBar) {
+            binding.navBack.visibility = View.VISIBLE
+            binding.navForward.visibility = View.VISIBLE
+            binding.navBack.setOnClickListener { goBack() }
+            binding.navForward.setOnClickListener { goForward() }
+        }
         binding.navHome.setOnClickListener { load(Prefs.HOME_URL) }
         binding.navTabs.setOnClickListener { showTabs() }
         binding.navMenu.setOnClickListener { showMenu() }
@@ -596,6 +709,12 @@ class MainActivity : AppCompatActivity(),
                         isLoading = false
                         refreshChromeNow()
                     }
+                    // Oluşturucusu ölmüş (ya da uyutulmuş) sekmenin WebView'i
+                    // yok, `canGoBack` okunamıyor: "geri" eskiden sekmeyi
+                    // kapatıyor ya da uygulamadan çıkıyordu. Sayfa hemen
+                    // yüklenir; geçmiş geri geldikten sonra "geri" normal çalışır.
+                    tabs.current?.let { tabs.isDormant(it) } == true ->
+                        loadDormantTab(tabs.current ?: return)
                     tabs.current?.webView?.canGoBack() == true -> goBack()
                     tabs.size > 1 -> {
                         tabs.current?.let { tabs.close(it) }
@@ -609,7 +728,53 @@ class MainActivity : AppCompatActivity(),
 
     private fun goBack() {
         val web = tabs.current?.webView ?: return
-        if (web.canGoBack()) web.goBack() else load(Prefs.HOME_URL)
+        if (web.canGoBack()) navigateHistory(-1) else load(Prefs.HOME_URL)
+    }
+
+    private fun goForward() {
+        if (tabs.current?.webView?.canGoForward() == true) navigateHistory(1)
+    }
+
+    /**
+     * Başlangıç ekranı geçmişte "about:blank" olarak durur. Oraya geri/ileri
+     * gidince `isHome` kendiliğinden güncellenmez; yoksa boş beyaz sayfa
+     * kalırdı. Hedef kayıt önceden okunup işaretlenir.
+     */
+    private fun navigateHistory(delta: Int) {
+        val tab = tabs.current ?: return
+        val web = tab.webView ?: return
+        hideKeyboard()
+        hideSuggestions()
+        val list = web.copyBackForwardList()
+        val target = list.getItemAtIndex(list.currentIndex + delta) ?: return
+        if (target.url == "about:blank") {
+            tab.isHome = true
+            tab.pageUrl = ""
+        }
+        web.goBackOrForward(delta)
+        refreshChrome()
+    }
+
+    private var appliedCanBack: Boolean? = null
+    private var appliedCanForward: Boolean? = null
+
+    /** Çubuktaki geri/ileri düğmelerini soluklaştırır; yalnızca durum değişince dokunur. */
+    private fun updateNavButtons(tab: Tab?, home: Boolean) {
+        if (!navButtonsInBar) return
+        val web = tab?.webView
+        // Geri: geçmiş varsa geçmişe; yoksa ve sayfadaysa başlangıç ekranına.
+        val canBack = web != null && (web.canGoBack() || !home)
+        val canForward = web?.canGoForward() == true
+        if (appliedCanBack != canBack) {
+            appliedCanBack = canBack
+            binding.navBack.isEnabled = canBack
+            binding.navBack.alpha = if (canBack) 1f else 0.38f
+        }
+        if (appliedCanForward != canForward) {
+            appliedCanForward = canForward
+            binding.navForward.isEnabled = canForward
+            binding.navForward.alpha = if (canForward) 1f else 0.38f
+        }
     }
 
     private fun hideSuggestions() {
@@ -722,6 +887,8 @@ class MainActivity : AppCompatActivity(),
             binding.reloadButton.visibility = reloadVis
         }
         updateReloadIcon()
+        updateNavButtons(tab, home)
+        updateDormantPage(tab, home)
     }
 
     /** Yükleme sırasında düğme "durdur" (X), boştayken "yenile" ikonu gösterir. */
@@ -772,6 +939,7 @@ class MainActivity : AppCompatActivity(),
             blockedOnPage = tab.blockedOnPage,
             blockedTotal = adblock.blockedTotal,
             isProtectionActive = !isAllowlisted,
+            onShowRequests = { RequestLogSheet(this, displayHost, tab.requests).show() },
             onToggleProtection = { active ->
                 if (host.isNotEmpty()) {
                     prefs.setAllowlisted(host, !active)
@@ -816,6 +984,13 @@ class MainActivity : AppCompatActivity(),
             ),
             MenuSheet.Item(ID_BOOKMARKS, R.drawable.ic_bookmark, getString(R.string.bookmarks)),
             MenuSheet.Item(ID_HISTORY, R.drawable.ic_history, getString(R.string.history)),
+            MenuSheet.Item(
+                ID_ZOOM, R.drawable.ic_zoom_in, getString(R.string.zoom),
+                enabled = hasPage && web != null,
+                zoom = MenuSheet.Zoom(
+                    if (tab != null && hasPage) pageZoomOf(tab) else Prefs.PAGE_ZOOM_DEFAULT
+                ) { delta -> if (tab != null && hasPage) stepPageZoom(tab, delta) else Prefs.PAGE_ZOOM_DEFAULT }
+            ),
             MenuSheet.Item(
                 ID_FIND, R.drawable.ic_find, getString(R.string.find_in_page),
                 enabled = hasPage
@@ -886,7 +1061,48 @@ class MainActivity : AppCompatActivity(),
         }
         // Adres çubuğu üstteyse menü ⋮ düğmesinin altında açılır.
         val menu = MenuSheet(this)
-        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, items, onPick) else menu.show(items, onPick)
+        // Telefonda geri/ileri çubukta yok; menünün içinde büyük bir satır olarak.
+        val nav = if (navButtonsInBar) null else MenuSheet.Nav(
+            canGoBack = web != null && (web.canGoBack() || tab?.isHome != true),
+            canGoForward = web?.canGoForward() == true,
+            onBack = { goBack() },
+            onForward = { goForward() }
+        )
+        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, items, nav, onPick) else menu.show(items, nav, onPick)
+    }
+
+    /** Sekmedeki sitenin geçerli sayfa yakınlaştırması. */
+    private fun pageZoomOf(tab: Tab): Int {
+        val host = UrlUtils.host(tab.displayUrl())
+        return (if (tab.incognito) IncognitoProfiles.zoom[host] else null)
+            ?: prefs.pageZoomFor(host)
+    }
+
+    /**
+     * Menüdeki − / + / %: bir basamak ilerler (0 ise %100'e döner), açık
+     * sayfaya yenilemeden uygular ve site için hatırlar. Gizli sekmede değer
+     * yalnızca bellekte tutulur.
+     */
+    private fun stepPageZoom(tab: Tab, delta: Int): Int {
+        val host = UrlUtils.host(tab.displayUrl())
+        val current = pageZoomOf(tab)
+        val levels = Prefs.PAGE_ZOOM_LEVELS
+        val next = when {
+            delta == 0 -> Prefs.PAGE_ZOOM_DEFAULT
+            delta > 0 -> levels.firstOrNull { it > current } ?: levels.last()
+            else -> levels.lastOrNull { it < current } ?: levels.first()
+        }
+        if (host.isNotEmpty()) {
+            if (tab.incognito) {
+                IncognitoProfiles.zoom[host] = next
+            } else {
+                prefs.setPageZoom(host, next)
+                // Aynı sitenin diğer sekmeleri de sonraki sayfada bu değeri alsın.
+                tabs.tabs.forEach { t -> t.webView?.let { WebViewFactory.applyPageZoom(it, prefs) } }
+            }
+        }
+        tab.webView?.let { WebViewFactory.setPageZoomLive(it, next) }
+        return next
     }
 
     private fun showTranslateSheet() {
@@ -1158,9 +1374,53 @@ class MainActivity : AppCompatActivity(),
         if (prefs.saveHistory && !tab.incognito && UrlUtils.isHttp(tab.pageUrl)) {
             db.recordVisit(tab.pageUrl, tab.title)
         }
+        // Oluşturucu ölürse sayfa bu durumdan (geçmiş + konum) geri gelir.
+        tabs.saveGoodState(tab)
+        // Durum paketinin kaydırması Blink'te yükleme bitince uygulanır,
+        // tarayıcı tarafına sonraki karede ulaşır: yer tutucu biraz sonra
+        // kalkar. Yedek kaydırma planlandıysa onun sonucu beklenir.
+        if (!restoreScrollAfterCrash(tab)) tabs.releaseSnapshot(tab, SNAPSHOT_SETTLE_MS)
         if (tab !== tabs.current) return
         isLoading = false
         refreshChrome()
+    }
+
+    /**
+     * Ölümden sonraki yeniden yüklemede durum paketi kaydırmayı geri
+     * getirmediyse (paket yoktu ya da site yeniden düzenledi) ölüm anındaki
+     * konuma gidilir. Sayfa bu arada kullanıcı tarafından kaydırıldıysa
+     * dokunulmaz.
+     *
+     * Sekme geçişindeki yer tutucu konum hedefe ulaşınca (ya da son
+     * denemede, ya da kullanıcı kaydırdıysa) kalkar.
+     *
+     * @return yedek kaydırma denemeleri planlandıysa true
+     */
+    private fun restoreScrollAfterCrash(tab: Tab): Boolean {
+        val y = tab.restoreScrollY
+        if (y <= 0) return false
+        val target = tab.restoreScrollUrl
+        tab.restoreScrollY = 0
+        tab.restoreScrollUrl = null
+        val web = tab.webView ?: return false
+        if (target != tab.pageUrl) return false
+        var applied = -1
+        val last = SCROLL_RESTORE_DELAYS_MS.last()
+        for (delay in SCROLL_RESTORE_DELAYS_MS) {
+            recoveryHandler.postAtTime({
+                if (tab.webView !== web) return@postAtTime
+                val now = web.scrollY
+                var done = true
+                if (now < y && (now == 0 || now == applied)) {
+                    web.scrollTo(0, y)
+                    applied = web.scrollY
+                    // Sayfa henüz o kadar uzun değilse sonraki deneme bekler.
+                    done = applied >= y
+                }
+                if (done || delay == last) tabs.releaseSnapshot(tab, SNAPSHOT_SETTLE_MS)
+            }, tab, android.os.SystemClock.uptimeMillis() + delay)
+        }
+        return true
     }
 
     override fun onBlockedCountChanged(tab: Tab) {
@@ -1181,36 +1441,220 @@ class MainActivity : AppCompatActivity(),
         ).show()
     }
 
-    /** Aynı sekmenin oluşturucusu art arda ölürse sayfa döngüye girmesin diye. */
-    private var lastRendererGoneTab = -1L
-    private var lastRendererGoneAt = 0L
+    /**
+     * Oluşturucu ölümünden sonraki gecikmeli yükleme ve kaydırma geri
+     * getirme işleri. Her iş sekmeyi belirteç (token) olarak taşır: sekme
+     * kapanınca ([TabManager.onTabClosed]) ya da etkinlik yok edilince iptal.
+     */
+    private val recoveryHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    /** Yüklenmek üzere bekleyen (ölümü ön planda olmuş) sekme. */
+    private var recoveryTab: Tab? = null
+
+    /**
+     * Oluşturucu öldü (1 GB cihazlarda çoğunlukla sistem bellek için öldürür).
+     *
+     * Ölçümde ağır sayfada oluşturucu öldürüldükten 0,3 sn sonra ana süreç
+     * de öldürülüyordu; arka planda ise Orbit 0,9 sn sonra yeni oluşturucu
+     * başlatıp sayfayı yüklüyor, birkaç saniye sonra tüm uygulama gidiyordu.
+     * Bu yüzden:
+     * - arka planda yeni oluşturucu başlatılmaz; sayfa öne gelince yüklenir
+     *   ([resumeCrashedTab]);
+     * - ön planda hemen değil, kısa bir beklemeden ve sistem belleği
+     *   toparlanınca yüklenir ([scheduleRecovery]);
+     * - aynı sekme [RENDERER_RETRY_WINDOW_MS] içinde yine ölürse otomatik
+     *   yükleme yapılmaz, konum da geri getirilmez; yenile düğmesi baştan
+     *   yükler.
+     */
     override fun onRendererGone(tab: Tab, view: android.webkit.WebView) {
         // Tüm WebView'ler aynı oluşturucuyu paylaşır; her biri için ayrı geri
         // çağrı gelir. Geçerli olmayanlar seçilince yeniden yüklenir.
-        val wasCurrent = tabs.onRendererGone(tab)
+        if (!tab.isLive) {
+            refreshChrome()
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val repeated = tab.rendererGoneAt != 0L && now - tab.rendererGoneAt < RENDERER_RETRY_WINDOW_MS
+        tab.rendererGoneAt = now
+        val wasCurrent = tabs.onRendererGone(tab, keepPosition = !repeated)
         if (!wasCurrent) {
             refreshChrome()
             return
         }
         isLoading = false
-        val now = android.os.SystemClock.elapsedRealtime()
-        val looping = tab.id == lastRendererGoneTab && now - lastRendererGoneAt < RENDERER_RETRY_WINDOW_MS
-        lastRendererGoneTab = tab.id
-        lastRendererGoneAt = now
-        if (looping) {
-            // İkinci kez kısa sürede öldü: sayfa boş kalır, yenile düğmesi
-            // yeniden dener.
-            toast(getString(R.string.page_crashed))
-        } else {
-            binding.webContainer.post {
-                if (isFinishing || tab !== tabs.current) return@post
+        when {
+            repeated -> {
+                // İkinci kez kısa sürede öldü: sayfa boş kalır, yenile düğmesi
+                // yeniden dener.
+                tab.reloadOnForeground = false
+                if (recoveryTab === tab) cancelRecovery()
+                toast(rendererGoneText(tab, reloading = false))
+            }
+            !foreground -> {
+                // Arka planda yeni oluşturucu, ana süreci de öldürtüyordu.
+                tab.reloadOnForeground = true
+            }
+            else -> {
+                scheduleRecovery(tab, RENDERER_RELOAD_DELAY_MS)
+                toast(rendererGoneText(tab, reloading = true))
+            }
+        }
+        refreshChromeNow()
+    }
+
+    /**
+     * Ölen geçerli sekmeyi [delayMs] sonra yükler; o an sistem belleği
+     * azsa en çok [RENDERER_MEMORY_WAIT_MS] boyunca toparlanmasını bekler.
+     * Sekme bu arada değişir, canlanır (yenile) ya da kapanırsa vazgeçilir.
+     */
+    private fun scheduleRecovery(tab: Tab, delayMs: Long) {
+        cancelRecovery()
+        recoveryTab = tab
+        tab.reloadOnForeground = false
+        val deadline = android.os.SystemClock.uptimeMillis() + delayMs + RENDERER_MEMORY_WAIT_MS
+        val tick = object : Runnable {
+            override fun run() {
+                if (recoveryTab !== tab || isFinishing) return
+                if (tab !== tabs.current || !tabs.isDormant(tab)) {
+                    recoveryTab = null
+                    return
+                }
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now < deadline && !memoryRecovered()) {
+                    recoveryHandler.postAtTime(this, tab, now + RENDERER_MEMORY_POLL_MS)
+                    return
+                }
+                recoveryTab = null
+                // Döngü penceresi yeniden yüklemeden sayılır: yüklenen sayfa
+                // kısa sürede yine ölürse ikinci otomatik deneme olmaz.
+                tab.rendererGoneAt = android.os.SystemClock.elapsedRealtime()
                 tabs.select(tab)
                 refreshChromeNow()
             }
-            toast(getString(R.string.page_crashed_reloaded))
         }
+        recoveryHandler.postAtTime(tick, tab, android.os.SystemClock.uptimeMillis() + delayMs)
+    }
+
+    private fun cancelRecovery() {
+        val tab = recoveryTab ?: return
+        recoveryTab = null
+        recoveryHandler.removeCallbacksAndMessages(tab)
+    }
+
+    /**
+     * Kullanıcı WebView'i olmayan geçerli sekmeyi istedi ("geri" ya da boş
+     * sayfadaki durum yazısı): bekleyen gecikmeli yükleme beklenmez ve döngü
+     * korumasının "otomatik yükleme yok" durumu da aşılır — bu bir kullanıcı
+     * eylemi, döngü değil. Yine de:
+     * - sistem belleği toparlanmamışsa yükleme [scheduleRecovery] ile
+     *   belleği bekler (zaten bekliyorsa yeniden kurulmaz), arka arkaya
+     *   basışlar yeni oluşturucuları üst üste başlatmaz;
+     * - yükleme anı [Tab.rendererGoneAt]'e yazılır: sayfa kısa sürede yine
+     *   ölürse otomatik yükleme yapılmaz, yeni bir yükleme yine kullanıcıyı bekler.
+     * Sekme canlanınca sonraki "geri" basışları normal yoldan (önce yüklemeyi
+     * durdurma, sonra geçmiş) gider; yani hızlı basışlar yeniden yüklemez.
+     */
+    private fun loadDormantTab(tab: Tab) {
+        if (tab !== tabs.current || !tabs.isDormant(tab)) return
+        if (!memoryRecovered()) {
+            if (recoveryTab !== tab) scheduleRecovery(tab, 0L)
+            refreshChromeNow()
+            return
+        }
+        cancelRecovery()
+        tab.reloadOnForeground = false
+        tab.rendererGoneAt = android.os.SystemClock.elapsedRealtime()
+        tabs.select(tab)
         refreshChromeNow()
+    }
+
+    /** Pencere arka planı yok; WebView'siz sekmede kap kendisi boyanır ([updateDormantPage]). */
+    private var dormantPageShown = false
+
+    /** WebView'siz (çökmüş) sekmede gösterilen durum yazısı; ilk gerekişte kurulur. */
+    private var dormantStatus: android.widget.TextView? = null
+
+    /**
+     * Pencere arka planı overdraw'ı önlemek için kaldırıldı ve `webContainer`
+     * da boyanmıyor: WebView'i olmayan (oluşturucusu ölmüş) sekmede ekranda
+     * ölü sayfanın son karesi donuk kalıyordu. Bu durumda kap temanın yüzey
+     * rengiyle boyanır ve ortada sekmenin durumu yazar (yükleniyor ya da
+     * yenilemek için dokunun); yazıya dokunmak sayfayı yükler. WebView ya da
+     * başlangıç ekranı görünürken kap yine boyanmaz ve yazı gizlidir: normal
+     * gösterimde ek çizim yok.
+     */
+    private fun updateDormantPage(tab: Tab?, home: Boolean) {
+        val dormant = tab != null && !home && tabs.isDormant(tab)
+        val container = binding.webContainer
+        if (dormant != dormantPageShown) {
+            dormantPageShown = dormant
+            container.background = if (dormant) {
+                android.graphics.drawable.ColorDrawable(
+                    com.google.android.material.color.MaterialColors.getColor(
+                        container, com.google.android.material.R.attr.colorSurface
+                    )
+                )
+            } else {
+                null
+            }
+        }
+        if (!dormant || tab == null) {
+            dormantStatus?.let { if (it.visibility != View.GONE) it.visibility = View.GONE }
+            return
+        }
+        val status = dormantStatus ?: android.widget.TextView(this).also { view ->
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            view.setPadding(pad, pad, pad, pad)
+            view.gravity = android.view.Gravity.CENTER
+            view.setTextColor(
+                com.google.android.material.color.MaterialColors.getColor(
+                    container, com.google.android.material.R.attr.colorOnSurfaceVariant
+                )
+            )
+            view.setOnClickListener { tabs.current?.let { loadDormantTab(it) } }
+            container.addView(
+                view,
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER
+                )
+            )
+            dormantStatus = view
+        }
+        val text = rendererGoneText(tab, reloading = recoveryTab === tab)
+        if (status.text.toString() != text) status.text = text
+        if (status.visibility != View.VISIBLE) status.visibility = View.VISIBLE
+    }
+
+    /**
+     * Oluşturucu ölümü metni: gerçek çöküşte ([Tab.rendererCrashed]) "çöktü",
+     * aksi hâlde (sistem bellek için öldürdü) "bellek yetersizliği".
+     */
+    private fun rendererGoneText(tab: Tab, reloading: Boolean): String = getString(
+        when {
+            tab.rendererCrashed && reloading -> R.string.page_renderer_crashed_reloaded
+            tab.rendererCrashed -> R.string.page_renderer_crashed
+            reloading -> R.string.page_crashed_reloaded
+            else -> R.string.page_crashed
+        }
+    )
+
+    /**
+     * Yeni bir oluşturucu için yer var mı? Sistem "düşük bellek" demiyor ve
+     * boş bellek, cihaz sınıfına göre bir sayfayı kaldıracak kadar.
+     */
+    private fun memoryRecovered(): Boolean {
+        val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return true
+        val info = android.app.ActivityManager.MemoryInfo()
+        try {
+            am.getMemoryInfo(info)
+        } catch (_: Throwable) {
+            return true
+        }
+        val small = am.isLowRamDevice || info.totalMem in 1..SMALL_DEVICE_TOTAL_MEM
+        val need = if (small) RENDERER_MIN_AVAIL_SMALL else RENDERER_MIN_AVAIL
+        return !info.lowMemory && info.availMem >= need
     }
 
     private fun openExternally(uri: Uri): Boolean {
@@ -1236,6 +1680,8 @@ class MainActivity : AppCompatActivity(),
     // ------------------------------------------------- WebChromeClient geri çağrıları
 
     override fun onProgress(tab: Tab, progress: Int) {
+        // Sekme geçişindeki yer tutucu görüntü sayfa çizilince kalkar.
+        tabs.onTabProgress(tab, progress)
         if (tab !== tabs.current || tab.isHome) return
         val loading = progress in 1..99
         if (loading == isLoading) return
@@ -1367,10 +1813,16 @@ class MainActivity : AppCompatActivity(),
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
-        size: Long
+        size: Long,
+        source: com.orbit.browser.browser.OrbitWebView
     ) {
         try {
-            DownloadHelper.enqueue(this, url, userAgent, contentDisposition, mimeType, size)
+            // Çerez indirmeyi başlatan sekmenin kendi profilinden alınır.
+            DownloadHelper.enqueue(
+                this, url, userAgent, contentDisposition, mimeType, size,
+                cookies = source.cookies,
+                referer = source.url
+            )
             toast(getString(R.string.download_started))
         } catch (t: Throwable) {
             toast(t.message ?: "İndirme başarısız")
@@ -1397,8 +1849,34 @@ class MainActivity : AppCompatActivity(),
         /** İlk kare çizildikten sonra WebView sağlayıcısının önden yüklenmesi. */
         const val WARM_UP_DELAY_MS = 400L
 
+        /** recreate()/süreç ölümü için pakete konan sekme listesi (JSON). */
+        const val STATE_TABS = "orbit:tabs"
+        /** Liste pakete sığmadı; diskteki son oturumdan yüklenecek. */
+        const val STATE_TABS_ON_DISK = "orbit:tabs_on_disk"
+        /** ≈200 KB'lık paket; Binder'ın 1 MB sınırının epey altında. */
+        const val MAX_STATE_SESSION_CHARS = 100_000
+
         /** Bu süre içinde aynı sekmenin oluşturucusu yine ölürse otomatik yeniden yükleme yapılmaz. */
         const val RENDERER_RETRY_WINDOW_MS = 10_000L
+
+        /** Ön planda ölümden sonra yeniden yüklemeden önceki bekleme. */
+        const val RENDERER_RELOAD_DELAY_MS = 1_500L
+        /** Arka planda ölen sekme öne gelince: önce ilk kare çizilsin. */
+        const val RENDERER_RESUME_DELAY_MS = 200L
+        /** Bekleme sonrası belleğin toparlanması için en uzun yoklama süresi. */
+        const val RENDERER_MEMORY_WAIT_MS = 4_000L
+        const val RENDERER_MEMORY_POLL_MS = 250L
+        /** ≤1,5 GB RAM ya da düşük RAM bayraklı cihaz: "küçük" eşik kullanılır. */
+        const val SMALL_DEVICE_TOTAL_MEM = 1536L * 1024 * 1024
+        const val RENDERER_MIN_AVAIL_SMALL = 120L * 1024 * 1024
+        const val RENDERER_MIN_AVAIL = 250L * 1024 * 1024
+        /** Ölümden sonra yüklenen sayfada yedek kaydırma denemeleri. */
+        val SCROLL_RESTORE_DELAYS_MS = longArrayOf(300L, 1_000L)
+        /**
+         * Konum geri geldikten sonra yer tutucunun kalkmasına kadar: kaydırılmış
+         * kare çizilsin (zayıf cihazda birkaç kare). Üst sınır yine 3 sn.
+         */
+        const val SNAPSHOT_SETTLE_MS = 250L
 
         /** Adres çubuğu önerileri için yazma duraksaması. */
         const val SUGGEST_DEBOUNCE_MS = 150L
@@ -1417,5 +1895,6 @@ class MainActivity : AppCompatActivity(),
         const val ID_SHIELD = 12
         const val ID_ADD_HOME = 13
         const val ID_PRINT = 14
+        const val ID_ZOOM = 15
     }
 }

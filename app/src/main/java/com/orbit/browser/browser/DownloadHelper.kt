@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.webkit.CookieManager
 import android.webkit.URLUtil
 
 /** Системный DownloadManager: общий путь скачивания для браузера и webapp-режима. */
@@ -18,7 +19,13 @@ object DownloadHelper {
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
-        size: Long
+        size: Long,
+        // İndirmeyi başlatan sekmenin profiline ait çerez yöneticisi
+        // ([OrbitWebView.cookies]). Gizli sekmede gizli profilinki verilmeli;
+        // varsayılan profil yerine konmaz, null ise çerez gönderilmez.
+        cookies: CookieManager? = null,
+        // İndirmenin istendiği sayfa.
+        referer: String? = null
     ) {
         // Перехват в shouldInterceptRequest + системный DownloadListener могут
         // сработать на один URL подряд — запускаем одну реальную загрузку.
@@ -39,6 +46,14 @@ object DownloadHelper {
             setMimeType(mimeType)
             setTitle(name)
             userAgent?.let { addRequestHeader("User-Agent", it) }
+            // Oturum isteyen dosyalar (giriş arkasındaki ekler vb.) çerezsiz
+            // DownloadManager isteğinde giriş sayfasına düşüyordu.
+            try {
+                cookies?.getCookie(url)?.takeIf { it.isNotEmpty() }
+                    ?.let { addRequestHeader("Cookie", it) }
+            } catch (_: Throwable) {
+            }
+            refererFor(referer, url)?.let { addRequestHeader("Referer", it) }
             setNotificationVisibility(
                 DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
             )
@@ -52,5 +67,27 @@ object DownloadHelper {
             dm.enqueue(request)
         } catch (_: Throwable) {
         }
+    }
+
+    /**
+     * Tarayıcıların varsayılanı (strict-origin-when-cross-origin): aynı
+     * kökende tam adres, başka kökende yalnız köken, https'ten http'ye hiç.
+     */
+    private fun refererFor(page: String?, target: String): String? {
+        if (page.isNullOrEmpty()) return null
+        val from = Uri.parse(page)
+        val to = Uri.parse(target)
+        val fromScheme = from.scheme?.lowercase() ?: return null
+        if (fromScheme != "http" && fromScheme != "https") return null
+        if (from.host.isNullOrEmpty()) return null
+        val toScheme = to.scheme?.lowercase()
+        if (fromScheme == "https" && toScheme != "https") return null
+        val sameOrigin = fromScheme == toScheme &&
+            from.host.equals(to.host, ignoreCase = true) && from.port == to.port
+        // Parça (#...) hiçbir zaman gönderilmez.
+        val full = page.substringBefore('#')
+        if (sameOrigin) return full
+        val port = if (from.port != -1) ":${from.port}" else ""
+        return "$fromScheme://${from.host}$port/"
     }
 }

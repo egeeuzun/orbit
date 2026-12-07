@@ -3,6 +3,7 @@ package com.orbit.browser.browser
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.webkit.CookieManager
 import android.webkit.WebView
 
 /**
@@ -16,6 +17,14 @@ class OrbitWebView @JvmOverloads constructor(
 ) : WebView(context, attrs, defStyleAttr) {
 
     var onScrollListener: ((dy: Int, scrollY: Int) -> Unit)? = null
+
+    /**
+     * Bu WebView'in profiline ait çerez yöneticisi ([WebViewFactory.create]
+     * atar). İzole gizli sekmede gizli profilinki, değilse varsayılan.
+     * İndirmeler çerezi buradan alır; böylece bir profilin oturumu öbürünün
+     * indirmesine sızmaz.
+     */
+    var cookies: CookieManager? = null
 
     /** Tam ekran videoya girilmeden önceki gerçek kaydırma konumu. */
     var lastScrollY = 0
