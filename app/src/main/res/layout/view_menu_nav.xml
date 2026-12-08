@@ -1,72 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Menünün geri / ileri satırı (yalnız telefon). İki yarım genişlikli büyük
-    hedef: ekran hareketiyle gezinenler "ileri"yi de tek dokunuşla bulur.
+    Menünün en üstündeki ikon satırı (yalnız telefon): geri, ileri, yer imi,
+    yenile. Chrome'daki gibi yazısız; menü listesinden ayrı, sabit bir satır.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
-    <LinearLayout
+    <ImageButton
         android:id="@+id/menuNavBack"
         android:layout_width="0dp"
-        android:layout_height="52dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
-        android:background="?attr/selectableItemBackground"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/back"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:scaleType="center"
+        android:src="@drawable/ic_back" />
 
-        <ImageView
-            android:id="@+id/menuNavBackIcon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_back" />
-
-        <TextView
-            android:id="@+id/menuNavBackLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:text="@string/back"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="14sp" />
-    </LinearLayout>
-
-    <View
-        android:layout_width="1dp"
-        android:layout_height="24dp"
-        android:layout_gravity="center_vertical"
-        android:background="?attr/colorOutlineVariant" />
-
-    <LinearLayout
+    <ImageButton
         android:id="@+id/menuNavForward"
         android:layout_width="0dp"
-        android:layout_height="52dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
-        android:background="?attr/selectableItemBackground"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/forward"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:scaleType="center"
+        android:src="@drawable/ic_forward" />
 
-        <TextView
-            android:id="@+id/menuNavForwardLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="@string/forward"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="14sp" />
+    <ImageButton
+        android:id="@+id/menuNavBookmark"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_weight="1"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/add_bookmark"
+        android:scaleType="center"
+        android:src="@drawable/ic_bookmark" />
 
-        <ImageView
-            android:id="@+id/menuNavForwardIcon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_forward" />
-    </LinearLayout>
+    <ImageButton
+        android:id="@+id/menuNavReload"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_weight="1"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/reload"
+        android:scaleType="center"
+        android:src="@drawable/ic_refresh" />
 </LinearLayout>

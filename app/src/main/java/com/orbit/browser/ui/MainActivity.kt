@@ -67,6 +67,10 @@ class MainActivity : AppCompatActivity(),
     /** Tablet sekme şeridi; telefonda ve alt çubuklu düzende null kalır. */
     private var tabStrip: TabStrip? = null
 
+    /** Tablet çubuğundaki yer imi düğmesi (yalnız sekme şeridi düzeninde). */
+    private var barBookmark: android.widget.ImageButton? = null
+    private var barBookmarkUrl: String? = null
+
     /**
      * Sayfa yükleniyor mu. Eskiden ilerleme çubuğunun görünürlüğünden
      * okunuyordu; çubuk kaldırılınca durum burada tutuluyor (yenile/durdur
@@ -316,6 +320,8 @@ class MainActivity : AppCompatActivity(),
 
     override fun onResume() {
         super.onResume()
+        // Yer imleri listesinden dönüşte düğme durumu yeniden okunur.
+        barBookmarkUrl = null
         val currentNightMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         if (appliedNightMode != -1 && appliedNightMode != currentNightMode) {
             appliedNightMode = currentNightMode
@@ -676,8 +682,8 @@ class MainActivity : AppCompatActivity(),
 
     /**
      * Tablette (kısa kenar >= 600dp, adres çubuğu üstte) Samsung Internet
-     * gibi adres çubuğunun üstünde sekme şeridi gösterilir. Sekmeler
-     * düğmesi yerinde kalır: çok sekmede tam liste ve gizli sekme oradan.
+     * gibi adres çubuğunun üstünde sekme şeridi gösterilir; düğmeler
+     * [arrangeTabletBar] ile yeniden dizilir.
      */
     private fun setupTabStrip() {
         if (!urlBarOnTop ||
@@ -713,6 +719,81 @@ class MainActivity : AppCompatActivity(),
             toast(getString(R.string.incognito_tab))
             true
         }
+        arrangeTabletBar(top)
+    }
+
+    /**
+     * Tablet düzeni, eski AOSP tarayıcısındaki gibi:
+     *   şerit:  [sekmeler] [+] ............ [⋮]
+     *   çubuk:  ← → ↻ ⌂ [adres] [yer imi] [yer imleri]
+     * Sekmeler düğmesi gizlenir (sekmeler şeritte görünür; gizli sekme
+     * + düğmesine uzun basarak ya da menüden açılır).
+     */
+    private fun arrangeTabletBar(top: ActivityMainTopBinding) {
+        val density = resources.displayMetrics.density
+        // ⋮ şeridin sağ ucuna; aradaki boşluk esner.
+        (binding.navMenu.parent as android.view.ViewGroup).removeView(binding.navMenu)
+        top.tabStrip.addView(View(this), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+        top.tabStrip.addView(
+            binding.navMenu,
+            android.widget.LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+        )
+        binding.navMenu.setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+        // Yenile geri/ilerinin hemen yanına.
+        val bar = binding.bottomBar
+        bar.removeView(binding.reloadButton)
+        bar.addView(binding.reloadButton, bar.indexOfChild(binding.navForward) + 1)
+        // Sekmeler düğmesi yerine yer imi düğmeleri.
+        top.navTabsFrame.visibility = View.GONE
+        top.navBookmark.visibility = View.VISIBLE
+        top.navBookmarks.visibility = View.VISIBLE
+        top.navBookmark.setOnClickListener { toggleBookmark() }
+        top.navBookmarks.setOnClickListener { openList(ListActivity.MODE_BOOKMARKS) }
+        barBookmark = top.navBookmark
+    }
+
+    /** Geçerli sayfayı yer imlerine ekler ya da çıkarır. */
+    private fun toggleBookmark() {
+        val tab = tabs.current ?: return
+        val url = tab.pageUrl
+        if (url.isEmpty() || tab.isHome) return
+        // Ekleme/silme veritabanında arka planda yapılır; düğme hemen okursa
+        // eski durumu görür. Bu yüzden yeni durum doğrudan uygulanır.
+        val marked = !db.isBookmarked(url)
+        if (marked) {
+            db.addBookmark(url, tab.title)
+            toast(getString(R.string.bookmark_added))
+        } else {
+            db.removeBookmark(url)
+            toast(getString(R.string.bookmark_removed))
+        }
+        barBookmarkUrl = url
+        applyBarBookmark(marked, enabled = true)
+    }
+
+    /** Tablet çubuğundaki yer imi düğmesi; veritabanına yalnız adres değişince bakar. */
+    private fun updateBarBookmark(tab: Tab?, home: Boolean) {
+        if (barBookmark == null) return
+        val url = if (home) "" else tab?.pageUrl.orEmpty()
+        if (url == barBookmarkUrl) return
+        barBookmarkUrl = url
+        applyBarBookmark(url.isNotEmpty() && db.isBookmarked(url), enabled = url.isNotEmpty())
+    }
+
+    private fun applyBarBookmark(marked: Boolean, enabled: Boolean) {
+        val button = barBookmark ?: return
+        button.setImageResource(if (marked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark)
+        button.imageTintList = android.content.res.ColorStateList.valueOf(
+            com.google.android.material.color.MaterialColors.getColor(
+                button,
+                if (marked) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface
+            )
+        )
+        button.contentDescription = getString(if (marked) R.string.remove_bookmark else R.string.add_bookmark)
+        button.isEnabled = enabled
+        button.alpha = if (enabled) 1f else 0.38f
     }
 
     private fun openNewTab(incognito: Boolean) {
@@ -922,12 +1003,20 @@ class MainActivity : AppCompatActivity(),
 
         tabStrip?.update(tabs.tabs, tab)
 
-        val reloadVis = if (home) View.GONE else View.VISIBLE
-        if (binding.reloadButton.visibility != reloadVis) {
-            binding.reloadButton.visibility = reloadVis
+        if (barBookmark != null) {
+            // Tablette yenile geri/ilerinin yanında: kaybolursa çubuk kayar,
+            // bu yüzden ana sayfada yalnız soluklaşır.
+            binding.reloadButton.isEnabled = !home
+            binding.reloadButton.alpha = if (home) 0.38f else 1f
+        } else {
+            val reloadVis = if (home) View.GONE else View.VISIBLE
+            if (binding.reloadButton.visibility != reloadVis) {
+                binding.reloadButton.visibility = reloadVis
+            }
         }
         updateReloadIcon()
         updateNavButtons(tab, home)
+        updateBarBookmark(tab, home)
         updateDormantPage(tab, home)
     }
 
@@ -1101,14 +1190,22 @@ class MainActivity : AppCompatActivity(),
         }
         // Adres çubuğu üstteyse menü ⋮ düğmesinin altında açılır.
         val menu = MenuSheet(this)
-        // Telefonda geri/ileri çubukta yok; menünün içinde büyük bir satır olarak.
+        // Telefonda geri/ileri çubukta yok: menünün üstünde ikon satırı
+        // (geri, ileri, yer imi, yenile). Yer imi satırı listeden oraya taşınır.
         val nav = if (navButtonsInBar) null else MenuSheet.Nav(
             canGoBack = web != null && (web.canGoBack() || tab?.isHome != true),
             canGoForward = web?.canGoForward() == true,
             onBack = { goBack() },
-            onForward = { goForward() }
+            onForward = { goForward() },
+            canBookmark = hasPage,
+            bookmarked = bookmarked,
+            onBookmark = { onPick(ID_BOOKMARK) },
+            canReload = hasPage,
+            onReload = { binding.reloadButton.performClick() }
         )
-        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, items, nav, onPick) else menu.show(items, nav, onPick)
+        // Yer imi satırı telefonda menünün ikon satırında, tablette çubukta.
+        val shown = if (nav == null && barBookmark == null) items else items.filter { it.id != ID_BOOKMARK }
+        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, shown, nav, onPick) else menu.show(shown, nav, onPick)
     }
 
     /** Sekmedeki sitenin geçerli sayfa yakınlaştırması. */

@@ -34,33 +34,45 @@ class MenuSheet(private val context: Context) {
     )
 
     /**
-     * Menünün geri / ileri satırı. Telefonda çubukta yer yok; ekran hareketiyle
-     * gezinenler "ileri"ye de buradan ulaşır. `null` ise satır eklenmez
-     * (tablette düğmeler çubukta).
+     * Menünün en üstündeki ikon satırı: geri, ileri, yer imi, yenile.
+     * Telefonda çubukta yer yok; ekran hareketiyle gezinenler "ileri"ye de
+     * buradan ulaşır. `null` ise satır eklenmez (tablette düğmeler çubukta,
+     * yer imi listede).
      */
     class Nav(
         val canGoBack: Boolean,
         val canGoForward: Boolean,
         val onBack: () -> Unit,
-        val onForward: () -> Unit
+        val onForward: () -> Unit,
+        val canBookmark: Boolean,
+        val bookmarked: Boolean,
+        val onBookmark: () -> Unit,
+        val canReload: Boolean,
+        val onReload: () -> Unit
     )
 
     private fun navRow(nav: Nav, dismiss: () -> Unit): View {
         val b = ViewMenuNavBinding.inflate(LayoutInflater.from(context))
-        val tint = com.google.android.material.color.MaterialColors.getColor(
+        val onSurface = com.google.android.material.color.MaterialColors.getColor(
             b.root, com.google.android.material.R.attr.colorOnSurface
         )
-        b.menuNavBackIcon.setColorFilter(tint)
-        b.menuNavForwardIcon.setColorFilter(tint)
-        fun bind(enabled: Boolean, view: View, icon: View, label: View, action: () -> Unit) {
-            val a = if (enabled) 1f else 0.38f
-            icon.alpha = a
-            label.alpha = a
-            view.isEnabled = enabled
-            if (enabled) view.setOnClickListener { dismiss(); action() } else view.isClickable = false
+        val primary = com.google.android.material.color.MaterialColors.getColor(
+            b.root, androidx.appcompat.R.attr.colorPrimary
+        )
+        fun bind(enabled: Boolean, button: android.widget.ImageButton, action: () -> Unit, tint: Int = onSurface) {
+            button.setColorFilter(tint)
+            button.imageAlpha = if (enabled) 255 else 97
+            button.isEnabled = enabled
+            button.setOnClickListener(if (enabled) View.OnClickListener { dismiss(); action() } else null)
         }
-        bind(nav.canGoBack, b.menuNavBack, b.menuNavBackIcon, b.menuNavBackLabel, nav.onBack)
-        bind(nav.canGoForward, b.menuNavForward, b.menuNavForwardIcon, b.menuNavForwardLabel, nav.onForward)
+        bind(nav.canGoBack, b.menuNavBack, nav.onBack)
+        bind(nav.canGoForward, b.menuNavForward, nav.onForward)
+        if (nav.bookmarked) {
+            b.menuNavBookmark.setImageResource(R.drawable.ic_bookmark_filled)
+            b.menuNavBookmark.contentDescription = context.getString(R.string.remove_bookmark)
+        }
+        bind(nav.canBookmark, b.menuNavBookmark, nav.onBookmark, if (nav.bookmarked) primary else onSurface)
+        bind(nav.canReload, b.menuNavReload, nav.onReload)
         return b.root
     }
 
@@ -102,15 +114,10 @@ class MenuSheet(private val context: Context) {
         if (navView == null) {
             root.addView(list)
         } else {
-            // Satır listenin ALTINDA, baş parmağın yetiştiği yerde durur. Uzun
-            // listenin satırı ekran dışına itmemesi için liste sınırlandırılır.
-            list.measure(
-                View.MeasureSpec.makeMeasureSpec(context.resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val cap = (context.resources.displayMetrics.heightPixels * 0.9f - 100 * density).toInt()
-            val h = minOf(list.measuredHeight, cap.coerceAtLeast((120 * density).toInt()))
-            root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            // İkon satırı tutamacın hemen altında, listeden ayraçla ayrılır.
+            // Uzun liste satırı ekran dışına itmesin diye sınırlandırılır.
+            root.addView(navView, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             root.addView(
                 View(context).apply {
                     setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(
@@ -121,8 +128,13 @@ class MenuSheet(private val context: Context) {
                     bottomMargin = (4 * density).toInt()
                 }
             )
-            root.addView(navView, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            list.measure(
+                View.MeasureSpec.makeMeasureSpec(context.resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val cap = (context.resources.displayMetrics.heightPixels * 0.9f - 100 * density).toInt()
+            val h = minOf(list.measuredHeight, cap.coerceAtLeast((120 * density).toInt()))
+            root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         }
 
         dialog.setContentView(root)
@@ -168,8 +180,8 @@ class MenuSheet(private val context: Context) {
         val available = frame.bottom - (loc[1] + anchor.height) - margin
         val maxHeight = available.coerceAtLeast(margin * 12)
 
-        // Üst düzende menü yukarıdan açılır; geri/ileri satırı en üstte,
-        // parmağın ilk düştüğü yerde. Liste kalan yerle sınırlanır.
+        // Üst düzende menü yukarıdan açılır; ikon satırı yine en üstte.
+        // Liste kalan yerle sınırlanır.
         val navView = nav?.let { navRow(it) { popup.dismiss() } }
         val content: View
         val height: Int
