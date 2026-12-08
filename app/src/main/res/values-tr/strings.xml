@@ -218,4 +218,26 @@
     <string name="page_renderer_crashed">Sayfa yine çöktü. Yeniden denemek için yenile\'ye dokunun</string>
     <string name="ssl_error">%1$s sitesinin güvenlik sertifikası doğrulanamadı; sayfa açılmadı.</string>
     <string name="ssl_error_old_android">Bu Android sürümünün sertifika deposu eski olabilir.</string>
+    <string name="site_info">Site bilgileri</string>
+    <string name="conn_secure">Bağlantı güvenli</string>
+    <string name="conn_secure_sub">Bu siteye gönderdiğiniz şifre, kart numarası gibi bilgiler yolda şifrelenir.</string>
+    <string name="conn_not_secure">Bağlantı güvenli değil</string>
+    <string name="conn_not_secure_sub">Bu site HTTPS kullanmıyor. Burada şifre veya kart bilgisi girmeyin.</string>
+    <string name="conn_cert_error">Sertifika hatası</string>
+    <string name="cert_show">Sertifikayı göster</string>
+    <string name="cert_hide">Sertifikayı gizle</string>
+    <string name="cert_issued_to">Verildiği site</string>
+    <string name="cert_issued_by">Veren kuruluş</string>
+    <string name="cert_validity">Geçerlilik</string>
+    <string name="cert_validity_range">%1$s – %2$s</string>
+    <string name="cert_sha256">SHA-256 parmak izi</string>
+    <string name="cert_none">Bu sayfa için sertifika bilgisi yok.</string>
+    <string name="ssl_err_title">%1$s ile bağlantınız gizli değil</string>
+    <string name="ssl_err_expired">Sitenin sertifikasının süresi %1$s tarihinde dolmuş. Cihazınızın tarihi doğruysa sorun sitenin yapılandırmasında.</string>
+    <string name="ssl_err_not_yet">Sitenin sertifikası ancak %1$s tarihinden itibaren geçerli. Cihazınızın tarih ve saatini kontrol edin.</string>
+    <string name="ssl_err_mismatch">Sertifika bu site için değil, %1$s için verilmiş. Biri bu siteyi taklit ediyor olabilir.</string>
+    <string name="ssl_err_untrusted">Sertifikayı veren kuruluş bu cihazda güvenilir değil.</string>
+    <string name="ssl_err_date">Sertifikanın tarihleri geçersiz. Cihazınızın tarih ve saatini kontrol edin.</string>
+    <string name="ssl_err_invalid">Sitenin sertifikası geçersiz.</string>
+    <string name="ssl_err_footer">Bilgilerinizi korumak için Orbit sayfayı açmadı.</string>
 </resources>

@@ -594,7 +594,18 @@ class MainActivity : AppCompatActivity(),
             } else false
         }
 
+        // Kilit simgesine dokunmak site bilgilerini açar; adres çubuğu odak almaz.
+        binding.urlBar.setOnTouchListener { v, e ->
+            val icon = securityIconShown
+            if (icon == null || binding.urlBar.hasFocus()) return@setOnTouchListener false
+            val zone = v.paddingStart + binding.urlBar.compoundDrawablePadding + (30 * resources.displayMetrics.density).toInt()
+            val inZone = if (v.layoutDirection == View.LAYOUT_DIRECTION_RTL) e.x > v.width - zone else e.x < zone
+            if (!inZone) return@setOnTouchListener false
+            if (e.action == android.view.MotionEvent.ACTION_UP) showSiteInfo()
+            true
+        }
         binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
+            updateSecurityIndicator(tabs.current, tabs.current?.isHome != false)
             if (hasFocus) {
                 isProgrammaticTextChange = true
                 val focusedTab = tabs.current
@@ -1017,6 +1028,7 @@ class MainActivity : AppCompatActivity(),
         updateReloadIcon()
         updateNavButtons(tab, home)
         updateBarBookmark(tab, home)
+        updateSecurityIndicator(tab, home)
         updateDormantPage(tab, home)
     }
 
@@ -1566,15 +1578,70 @@ class MainActivity : AppCompatActivity(),
 
     override fun onExternalIntent(uri: Uri): Boolean = openExternally(uri)
 
-    override fun onMainFrameSslError(tab: Tab, url: String) {
+    override fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {
         if (tab !== tabs.current) return
         isLoading = false
         refreshChrome()
-        Toast.makeText(
-            this,
-            getString(R.string.ssl_error, UrlUtils.host(url)) +
-                if (android.os.Build.VERSION.SDK_INT < 25) "\n" + getString(R.string.ssl_error_old_android) else "",
-            Toast.LENGTH_LONG
+        // Eskiden kısa bir bildirim; artık nedeni (süresi dolmuş, başka site
+        // için verilmiş, güvenilmeyen kök...) ve sertifikanın kendisi gösterilir.
+        SiteInfoSheet(
+            context = this,
+            host = UrlUtils.host(url),
+            state = SiteInfoSheet.Security.CERT_ERROR,
+            certificate = null,
+            error = error,
+            onShield = null
+        ).show()
+    }
+
+    /** Adres çubuğundaki güvenlik simgesi; `null` ise gösterilmiyor. */
+    private var securityIconShown: SiteInfoSheet.Security? = null
+
+    private fun securityState(tab: Tab?, home: Boolean): SiteInfoSheet.Security? {
+        if (tab == null || home) return null
+        if (tab.sslError != null) return SiteInfoSheet.Security.CERT_ERROR
+        val url = tab.displayUrl()
+        return when {
+            url.startsWith("https://", ignoreCase = true) -> SiteInfoSheet.Security.SECURE
+            url.startsWith("http://", ignoreCase = true) -> SiteInfoSheet.Security.NOT_SECURE
+            else -> null
+        }
+    }
+
+    /** Odaksız adres çubuğunun başında kilit / uyarı simgesi. */
+    private fun updateSecurityIndicator(tab: Tab?, home: Boolean) {
+        val state = if (binding.urlBar.hasFocus()) null else securityState(tab, home)
+        if (state == securityIconShown) return
+        securityIconShown = state
+        val bar = binding.urlBar
+        if (state == null) {
+            bar.setCompoundDrawablesRelative(null, null, null, null)
+            bar.contentDescription = null
+            return
+        }
+        val size = (18 * resources.displayMetrics.density).toInt()
+        val icon = androidx.core.content.ContextCompat.getDrawable(this, SiteInfoSheet.iconFor(state))!!.mutate()
+        icon.setTint(
+            if (state == SiteInfoSheet.Security.SECURE)
+                com.google.android.material.color.MaterialColors.getColor(bar, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            else SiteInfoSheet.colorFor(state)
+        )
+        icon.setBounds(0, 0, size, size)
+        bar.compoundDrawablePadding = (8 * resources.displayMetrics.density).toInt()
+        bar.setCompoundDrawablesRelative(icon, null, null, null)
+    }
+
+    private fun showSiteInfo() {
+        val tab = tabs.current ?: return
+        val state = securityState(tab, tab.isHome) ?: return
+        val host = UrlUtils.host(tab.displayUrl())
+        SiteInfoSheet(
+            context = this,
+            host = host,
+            state = state,
+            certificate = tab.webView?.certificate,
+            error = tab.sslError,
+            onShield = { showShieldDialog() }
         ).show()
     }
 

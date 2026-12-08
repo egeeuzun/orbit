@@ -88,6 +88,13 @@ class Tab(val id: Long, val incognito: Boolean) {
 
     val isLive: Boolean get() = webView != null
 
+    /**
+     * Ana belgenin son sertifika hatası (sayfa açılmadı). Site bilgileri ve
+     * adres çubuğundaki uyarı simgesi için; yeni gezinmede silinir.
+     */
+    @Volatile
+    var sslError: android.net.http.SslError? = null
+
     /** Görüntülenecek adres: canlı WebView yoksa saklanan bilgi kullanılır. */
     fun displayUrl(): String = pendingUrl ?: pageUrl
 }

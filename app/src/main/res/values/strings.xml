@@ -238,4 +238,26 @@
     <string name="page_renderer_crashed">The page crashed again. Tap reload to try again</string>
     <string name="ssl_error">Could not verify the security certificate of %1$s; the page was not opened.</string>
     <string name="ssl_error_old_android">This Android version\'s certificate store may be out of date.</string>
+    <string name="site_info">Site information</string>
+    <string name="conn_secure">Connection is secure</string>
+    <string name="conn_secure_sub">Information you send to this site, like passwords or card numbers, is encrypted on the way.</string>
+    <string name="conn_not_secure">Connection is not secure</string>
+    <string name="conn_not_secure_sub">This site does not use HTTPS. Don\'t enter passwords or card details here.</string>
+    <string name="conn_cert_error">Certificate error</string>
+    <string name="cert_show">Show certificate</string>
+    <string name="cert_hide">Hide certificate</string>
+    <string name="cert_issued_to">Issued to</string>
+    <string name="cert_issued_by">Issued by</string>
+    <string name="cert_validity">Valid</string>
+    <string name="cert_validity_range">%1$s – %2$s</string>
+    <string name="cert_sha256">SHA-256 fingerprint</string>
+    <string name="cert_none">No certificate information is available for this page.</string>
+    <string name="ssl_err_title">Your connection to %1$s is not private</string>
+    <string name="ssl_err_expired">The site\'s certificate expired on %1$s. If your device\'s date is correct, the site has a configuration problem.</string>
+    <string name="ssl_err_not_yet">The site\'s certificate is only valid from %1$s. Check your device\'s date and time.</string>
+    <string name="ssl_err_mismatch">The certificate was issued for %1$s, not for this site. Someone may be trying to impersonate it.</string>
+    <string name="ssl_err_untrusted">The certificate was issued by an authority this device does not trust.</string>
+    <string name="ssl_err_date">The certificate\'s dates are invalid. Check your device\'s date and time.</string>
+    <string name="ssl_err_invalid">The site\'s certificate is invalid.</string>
+    <string name="ssl_err_footer">To protect your information, Orbit did not open the page.</string>
 </resources>

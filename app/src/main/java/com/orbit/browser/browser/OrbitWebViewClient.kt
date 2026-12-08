@@ -45,7 +45,7 @@ class OrbitWebViewClient(
         fun onRendererGone(tab: Tab, view: WebView)
 
         /** Ana belgenin sertifikası doğrulanamadı; sayfa açılmadı. */
-        fun onMainFrameSslError(tab: Tab, url: String) {}
+        fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {}
     }
 
     /** Son kozmetik enjeksiyonun adresi ve hazırlanmış betiği (ana iş parçacığı). */
@@ -235,7 +235,8 @@ class OrbitWebViewClient(
         if (url.isNotEmpty() && (url == expected || UrlUtils.host(url) == UrlUtils.host(expected) &&
                 UrlUtils.host(url).isNotEmpty() && tab.pageUrl.isEmpty())
         ) {
-            callbacks.onMainFrameSslError(tab, url)
+            tab.sslError = error
+            callbacks.onMainFrameSslError(tab, url, error)
         }
     }
 
@@ -263,6 +264,7 @@ class OrbitWebViewClient(
         // sayfada beyaz (karartma açık değilse). Bkz. `applyBaseBackground`.
         WebViewFactory.applyBaseBackground(view, prefs, blank = url == BLANK)
         tab.pageUrl = url
+        if (tab.sslError?.url != url) tab.sslError = null
         // Bekleyen adres yalnızca `pageUrl` boşken adres çubuğuna
         // düşer; gerçek gezinme başladığına göre artık gereksiz.
         tab.pendingUrl = null
