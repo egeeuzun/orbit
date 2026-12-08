@@ -119,6 +119,16 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // WebView, son çare açıkken (uygulama arka plandayken) kurulduysa
+        // bağı bırakılmış doğmuştur; öne gelince yeniden bağlanır. Bu
+        // WebView TabManager'da olmadığı için Main'in dinleyicisi onu görmez.
+        if (::web.isInitialized && !rendererGone) {
+            WebViewFactory.applyRendererPriority(web, Prefs(this))
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (rendererGone) return

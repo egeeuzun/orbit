@@ -332,13 +332,17 @@ class TabManager(
     fun isDormant(tab: Tab): Boolean = !tab.isLive && !idleHome(tab)
 
     /**
-     * Canlı WebView'lerin oluşturucu önceliğini yeniden uygular; bkz.
-     * [WebViewFactory.applyRendererPriority]. [keepWhenHidden]: arka planda
-     * ses çalıyor, oluşturucu uygulama görünmezken de korunmalı.
+     * Canlı WebView'lerin oluşturucu önceliğini yeniden uygular (son çare
+     * bayrağı, uygulama görünürlüğü ya da ses durumu değişti); bkz.
+     * [WebViewFactory.applyRendererPriority]. [keepWhenHidden] verilmezse
+     * ses durumu sistemden okunur.
      */
-    fun updateRendererPriority(keepWhenHidden: Boolean) {
+    fun updateRendererPriority(keepWhenHidden: Boolean? = null) {
         for (tab in _tabs) {
-            tab.webView?.let { WebViewFactory.applyRendererPriority(it, prefs, keepWhenHidden) }
+            tab.webView?.let {
+                if (keepWhenHidden == null) WebViewFactory.applyRendererPriority(it, prefs)
+                else WebViewFactory.applyRendererPriority(it, prefs, keepWhenHidden)
+            }
         }
     }
 

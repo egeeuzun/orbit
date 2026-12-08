@@ -13,6 +13,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.orbit.browser.AppVisibility
 import com.orbit.browser.BuildConfig
 import com.orbit.browser.R
 import com.orbit.browser.data.Prefs
@@ -272,19 +273,31 @@ object WebViewFactory {
     }
 
     /**
+     * Son çare açık mı: uygulama arka planda ve sistem süreci öldürmek üzere
+     * (`TRIM_MEMORY_COMPLETE`). Herhangi bir etkinliğimiz yeniden görünür
+     * olunca kapanır. Süreç düzeyindedir; yeni WebView'ler de buna uyar.
+     */
+    @Volatile
+    var rendererLastResort: Boolean = false
+
+    /**
      * Oluşturucu önceliği (API 26+).
      *
-     * Eskiden `(IMPORTANT, false)` veriliyordu; bu WebView'in varsayılanı,
-     * yani etkisizdi: oluşturucu uygulama arka plandayken de ana sürece
-     * bağlı kalıyor, bellek baskısında sistem önce oluşturucuyu, hemen
-     * ardından (aynı öneme sahip olduğu için) uygulamanın kendisini
-     * öldürüyordu. `waivedWhenNotVisible = true` ile uygulama görünmezken
-     * bağ bırakılır: sistem ana süreçten *önce* oluşturucuyu öldürür, sekme
-     * ise öne gelince yeniden yüklenir.
+     * Varsayılan Via ve 2.7 gibidir: `(IMPORTANT, false)`, yani oluşturucu
+     * ana sürece hep bağlı kalır, sayfa Ayarlar'dan ya da arka plandan
+     * dönünce olduğu gibi durur. 91a324a'da bağ baştan `waived` yapılmıştı;
+     * "görünmez" WebView'in görünürlüğü olduğu için Ayarlar açılınca bile
+     * bırakılıyor, 1 GB cihazda oluşturucu o an öldürülüp sayfa dönüşte
+     * yeniden yükleniyordu.
      *
-     * Arka planda ses çalarken ([keepWhenHidden]) bağ korunur; yoksa radyo
-     * ilk bellek baskısında susardı. Optimizasyon paketi kapalıysa WebView
-     * varsayılanına dönülür (ayar sonradan kapatılmış olabilir).
+     * Bağ yalnızca son çare olarak bırakılır ([rendererLastResort]):
+     * uygulama arka planda ve sistem bir sonraki adımda süreci öldürecekken.
+     * O zaman sistem ana süreçten önce oluşturucuyu öldürür; sekmeler,
+     * oturum ve geçmiş kaybolmaz, sayfa öne gelince yeniden yüklenir.
+     * (API 34+ `TRIM_MEMORY_COMPLETE` gönderilmiyor; orada hep Via davranışı.)
+     *
+     * Ses çalarken ([keepWhenHidden]) son çarede de bağ korunur; radyo
+     * susmasın. Optimizasyon paketi kapalıysa hiç bırakılmaz.
      */
     fun applyRendererPriority(
         web: WebView,
@@ -293,7 +306,8 @@ object WebViewFactory {
             com.orbit.browser.media.MediaKeepAliveService.userPaused
     ) {
         if (Build.VERSION.SDK_INT < 26) return
-        val waived = prefs.optimizations && !keepWhenHidden
+        val waived = prefs.optimizations && rendererLastResort &&
+            !keepWhenHidden && !AppVisibility.isVisible
         try {
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, waived)
         } catch (_: Throwable) {

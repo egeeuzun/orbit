@@ -172,6 +172,7 @@ extern "C" {
     fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
 }
 const MADV_RANDOM: i32 = 1;
+const MADV_SEQUENTIAL: i32 = 2;
 const MADV_DONTNEED: i32 = 4;
 
 /// Listelerden yeni bir motor derler. Her liste ayrı eklenir; dosyalar tek
@@ -225,18 +226,22 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeFromCa
     }
     let (addr, len) = (map.as_ptr() as *mut std::ffi::c_void, map.len());
     unsafe {
-        // Eşleştirme rastgele erişir: komşu sayfaların önden okunması
-        // gereksiz yere bellek doldurur.
-        madvise(addr, len, MADV_RANDOM);
+        // Sağlama özeti dosyanın tamamını baştan sona okur. Önden okuma
+        // açık olmalı: MADV_RANDOM ile bu okuma ~2.900 ayrı 4 KB disk
+        // isteğine dönüşüyor, 1 GB cihazda soğuk açılışta ~2,8 sn eMMC'yi
+        // tıkıyor ve WebView'in kendi kod sayfaları da sıraya giriyordu.
+        madvise(addr, len, MADV_SEQUENTIAL);
     }
     let mut engine = Engine::default();
     match engine.deserialize_external(Box::new(MappedCache { map })) {
         Ok(in_place) => {
             if in_place {
-                // Sağlama özeti dosyanın tamamını okuyup her sayfayı belleğe
-                // getirdi. Sayfalar temiz ve dosya yedekli: bırakılır, yalnızca
-                // eşleştirmenin dokunduğu kısım yeniden yüklenir.
+                // Sağlama özeti her sayfayı belleğe getirdi. Sayfalar temiz ve
+                // dosya yedekli: bırakılır, yalnızca eşleştirmenin dokunduğu
+                // kısım yeniden yüklenir. Eşleştirme rastgele erişir: komşu
+                // sayfaların önden okunması gereksiz yere bellek doldurur.
                 unsafe {
+                    madvise(addr, len, MADV_RANDOM);
                     madvise(addr, len, MADV_DONTNEED);
                 }
             }

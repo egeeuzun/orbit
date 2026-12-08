@@ -32,6 +32,7 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlin.math.max
+import com.orbit.browser.AppVisibility
 import com.orbit.browser.R
 import com.orbit.browser.adblock.AdblockService
 import com.orbit.browser.browser.OrbitChromeClient
@@ -139,14 +140,29 @@ class MainActivity : AppCompatActivity(),
     private var foreground = false
 
     /**
+     * Uygulamanın bir etkinliği yeniden görünür oldu: oluşturucu bağı için
+     * son çare kapanır, bağ geri alınır (Ayarlar gibi bir etkinlikle öne
+     * dönülse de). Bkz. [WebViewFactory.applyRendererPriority].
+     */
+    private val appVisibilityListener = AppVisibility.Listener { visible ->
+        if (!::tabs.isInitialized) return@Listener
+        // Öne dönüş: bayrağı AppVisibility kapattı, sekmeler geri bağlanır.
+        // Arka plana geçiş: COMPLETE bundan hemen önce geldiyse (sistem onu
+        // onStop'tan ~90 ms önce gönderiyor) bağ şimdi bırakılır.
+        if (visible || WebViewFactory.rendererLastResort) tabs.updateRendererPriority()
+    }
+
+    /**
      * Sayfa sesi arka plandayken başlar ya da biterse bekletici bildirim
      * ona göre açılıp kapanır: radyo susunca bildirim de gider.
      */
     private val mediaStateListener = MediaPlaybackTracker.Listener { playing ->
         if (foreground || isFinishing) return@Listener
-        // Arka planda ses başladı/bitti: oluşturucu ses sürerken korunur,
-        // susunca yine ana süreçten önce öldürülebilir olur.
-        if (::tabs.isInitialized) {
+        // Arka planda ses başladı/bitti: son çare açıksa oluşturucu ses
+        // sürerken korunur, susunca yine ana süreçten önce öldürülebilir.
+        // Sistem ses durumu (isMusicActive) gecikebilir; dinleyicinin
+        // bildirdiği değer kullanılır.
+        if (::tabs.isInitialized && WebViewFactory.rendererLastResort) {
             tabs.updateRendererPriority(playing || MediaKeepAliveService.userPaused)
         }
         if (playing) {
@@ -235,6 +251,7 @@ class MainActivity : AppCompatActivity(),
         refreshChrome()
         warmUpWebView()
         MediaPlaybackTracker.setListener(mediaStateListener)
+        AppVisibility.addListener(appVisibilityListener)
     }
 
     /**
@@ -357,7 +374,6 @@ class MainActivity : AppCompatActivity(),
         if (!isFinishing) {
             // Oluşturucu arka planda ölürse sayfa buradan geri gelir.
             tabs.current?.let { tabs.saveGoodState(it) }
-            tabs.updateRendererPriority(audio || MediaKeepAliveService.userPaused)
         }
         if (audio) {
             startMediaService()
@@ -442,6 +458,7 @@ class MainActivity : AppCompatActivity(),
         recoveryTab = null
         recoveryHandler.removeCallbacksAndMessages(null)
         MediaPlaybackTracker.clearListener(mediaStateListener)
+        AppVisibility.removeListener(appVisibilityListener)
         adblock.removeListener(engineListener)
         if (prefs.clearOnExit && isFinishing) BrowsingData.clear(this)
         // Kullanıcı tarayıcıdan çıktı ve geri yükleme kapalı: diskteki son
@@ -511,6 +528,18 @@ class MainActivity : AppCompatActivity(),
         if (level >= TRIM_MEMORY_RUNNING_LOW) tabs.trimMemory(critical)
         // Favicon önbelleği (1–4 MB) diskten yeniden doldurulabilir.
         if (level >= TRIM_MEMORY_RUNNING_LOW) FaviconStore.trimMemory()
+        // Son çare: arka plandayız ve sistem bir sonraki adımda süreci
+        // öldürecek. Oluşturucu bağı bırakılır ki önce o ölsün, sekmeler ve
+        // oturum kalsın; sayfa öne gelince yeniden yüklenir. Bunun dışında
+        // bağ Via/2.7 gibi hep korunur (bkz. applyRendererPriority).
+        // Sistem COMPLETE'i ön plandaki sürece göndermez, ama son etkinliğin
+        // onStop'undan önce gönderebilir: bayrak yine açılır, bağ uygulama
+        // görünmez olunca bırakılır (applyRendererPriority ve görünürlük
+        // dinleyicisi).
+        if (level >= TRIM_MEMORY_COMPLETE && !WebViewFactory.rendererLastResort) {
+            WebViewFactory.rendererLastResort = true
+            tabs.updateRendererPriority()
+        }
         // Sekme geçişi yer tutucuları (en fazla 2 × ~0,6 MB) orta/yüksek
         // baskıda bırakılır; yoksa geçiş eski davranışla (boş kap) olur.
         if (level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL) {
