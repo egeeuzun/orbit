@@ -47,7 +47,37 @@ class AdblockService private constructor(context: Context) {
 
     private val filtersDir = File(app.filesDir, "filters")
     private val engineFile = File(app.filesDir, "engine.bin")
+    private val trialFile = File(app.filesDir, "engine.trial")
     private val hostsFile = File(app.filesDir, "hosts.bin")
+
+    /**
+     * Önbellekten kurulan motorun deneme süresi işareti. Dosya bir boş
+     * işarettir (eskiden `Prefs` içinde eşzamanlı yazılan bir boolean'dı).
+     * Varlığı: önbellekten kurulan motor henüz bir sorguyu sağ salim
+     * yanıtlamadı. Oluşturma, silme ve varlık denetimi ~1 ms sürer; `fsync`
+     * yoktur. Gerekçe: yerel bir çöküşte süreç ölür ama çekirdek dosyayı
+     * (sayfa önbelleği) tutar, işaret kalır. Dosyanın kaybolabileceği tek
+     * durum ani güç kesintisidir ve bunun burada bir sakıncası yoktur.
+     * Açılışta dosya varsa süreç önbellekli motorla yerel olarak çökmüş
+     * demektir: `engine.bin` silinir, çöküş döngüsü kırılır.
+     */
+    private var engineCacheTrial: Boolean
+        get() = trialFile.exists()
+        set(v) {
+            try {
+                // İçerik: önbellekli motorun art arda kaç açılışta
+                // kanıtlanamadan öldüğü (API < 30'da çöküş ayırt edilemiyor).
+                if (v) trialFile.writeText((trialStrikes() + 1).toString()) else trialFile.delete()
+            } catch (_: Throwable) {
+            }
+        }
+
+    /** İşaret dosyasındaki sayaç; dosya yoksa 0, okunamazsa 1. */
+    private fun trialStrikes(): Int = try {
+        if (!trialFile.exists()) 0 else trialFile.readText().trim().toIntOrNull() ?: 1
+    } catch (_: Throwable) {
+        1
+    }
 
     @Volatile
     var engine: AdblockEngine = AdblockEngine.empty()
@@ -86,6 +116,10 @@ class AdblockService private constructor(context: Context) {
     /** Uygulama arka plana alınırken sayaç kalıcı hale getirilir. */
     fun flushCounters() {
         prefs.blockedCount = blocked.get()
+        // Süreç önbellekli motorla buraya kadar çökmeden geldi. Arka planda
+        // bellek yüzünden öldürülürse bu bir çöküş sayılmasın; yoksa bir
+        // sonraki açılış önbelleği boş yere silip yeniden derlerdi.
+        if (engineCacheTrial) engineCacheTrial = false
     }
 
     /**
@@ -120,22 +154,66 @@ class AdblockService private constructor(context: Context) {
         publish(State.LOADING)
         io.execute {
             try {
+                // Son açılışta önbellekten kurulan motor tek bir sorguyu
+                // bitiremeden süreç öldü: büyük olasılıkla motor verisi
+                // yüzünden yerelde çöktü (SIGSEGV/abort `catch_unwind` ile
+                // yakalanamaz). Aynı dosya her açılışta aynı çöküş demek.
+                // API < 30'da ölüm nedeni bilinmez: ön planda bir force-stop ya
+                // da LMK da işareti bırakır. Tek seferde silmek her böyle
+                // ölümde 12 MB'lık motoru yeniden derletiyordu (emülatör,
+                // API 21/23); ancak art arda ikinci kanıtlanamayan açılışta
+                // silinir. Gerçek bir çöküş döngüsü en çok iki çöküş sürer.
+                if (engineCacheTrial) {
+                    val strikes = trialStrikes()
+                    when (lastExitWasNativeCrash()) {
+                        true -> {
+                            Log.w(TAG, "Önceki oturum önbellekli motorla çöktü; engine.bin siliniyor")
+                            dropEngineCache()
+                        }
+                        false -> engineCacheTrial = false
+                        null -> if (strikes >= 2) {
+                            Log.w(TAG, "Önbellekli motor $strikes açılıştır kanıtlanamadı; engine.bin siliniyor")
+                            dropEngineCache()
+                        } else {
+                            Log.i(TAG, "Önbellekli motor önceki açılışta kanıtlanamadı (neden bilinmiyor); bir kez daha deneniyor")
+                        }
+                    }
+                }
+                // Yarıda kalan atomik yazmanın artığı (12 MB).
+                File(engineFile.path + ".tmp").delete()
                 val stamp = currentStamp()
                 // Hızlı yol tam motordan önce kurulur.
                 loadHostsCache(stamp)
-                if (stamp == prefs.engineStamp && engineFile.isFile) {
+                // Boyut+değiştirilme zamanı damgası ucuz bir ön eleme
+                // (yalnızca `stat`). Tam xxHash32 özeti (~12 MB okuma) yalnızca
+                // dosya son doğrulamadan beri değişmişse alınır: damga
+                // `engineVerifiedSeal` ile eşleşiyorsa özet atlanır ve yalnızca
+                // başlık (uzunluk, sihirli sayı, sürüm) denetlenir. Başlık
+                // tutmazsa yükleme reddedilir ve motor yeniden derlenir.
+                val seal = sealOf(engineFile)
+                val sealed = engineFile.isFile && seal == prefs.engineFileSeal
+                if (stamp == prefs.engineStamp && engineFile.isFile && sealed) {
                     val t0 = android.os.SystemClock.elapsedRealtime()
+                    val verify = seal != prefs.engineVerifiedSeal
                     // Dosya yerel tarafta okunur: 12 MB'lık bayt dizisi
-                    // her soğuk açılışta Java yığınından geçmez.
-                    val cached = AdblockEngine.fromCacheFile(engineFile)
+                    // her soğuk açılışta Java yığınından geçmez. İşaret
+                    // yüklemeden önce eşzamanlı yazılır; motor ilk eşleşme ve
+                    // kozmetik sorguyu sağ salim yanıtlayınca silinir.
+                    engineCacheTrial = true
+                    val tMark = android.os.SystemClock.elapsedRealtime()
+                    val cached = AdblockEngine.fromCacheFile(engineFile, verify)
+                    val tLoad = android.os.SystemClock.elapsedRealtime()
+                    if (cached == null) engineCacheTrial = false
                     if (cached != null) {
+                        if (verify) prefs.engineVerifiedSeal = seal
                         val tDone = android.os.SystemClock.elapsedRealtime()
                         Log.i(
                             TAG,
                             "motor önbellekten kuruldu: ${engineFile.length() / 1024} KB, " +
+                                "doğrulama=$verify, işaret ${tMark - t0} ms, yükleme ${tLoad - tMark} ms, " +
                                 "toplam ${tDone - t0} ms"
                         )
-                        install(cached)
+                        install(cached, trial = true)
                         releaseFreeMemory()
                         publish(State.READY)
                         // Motor önbellekten geldiğinde yeniden derleme yolu
@@ -145,20 +223,47 @@ class AdblockService private constructor(context: Context) {
                         maybeAutoUpdate()
                         return@execute
                     }
-                    Log.w(TAG, "Önbellek okunamadı, listeler yeniden derleniyor")
+                    Log.w(TAG, "Önbellek okunamadı ya da doğrulanamadı, listeler yeniden derleniyor")
+                    dropEngineCache()
+                } else if (engineFile.isFile && !sealed) {
+                    Log.w(TAG, "Motor önbelleği damgası tutmuyor; listelerden yeniden derlenecek")
                 }
-                // Aynı girdiyle başlayan son derleme bitmeden süreç öldü
-                // (çoğunlukla OOM). Açılışta yeniden denemek her açılışta
-                // aynı çöküş demekti. Hızlı yol tablosu yine engeller; liste
-                // seçimi ya da içeriği değişince (damga değişir) ya da
-                // kullanıcı elle güncelleyince derleme yeniden denenir.
+                // Aynı girdiyle başlayan son derleme bitmeden süreç öldü.
+                // Nedeni iki türlü olabilir: derlemenin kendisi süreci
+                // çökertti (OOM) ya da kullanıcı/sistem süreci kapattı
+                // (zorla durdur, güncelleme). İlkinde her açılışta yeniden
+                // denemek çöküş döngüsü olurdu; ikincisinde vazgeçmek motoru
+                // kalıcı olarak FAILED bırakırdı. Bu yüzden başarısız
+                // denemeler sayılır: kullanıcı kaynaklı kapanışlar sayılmaz,
+                // üst sınıra gelince vazgeçilir ve [BUILD_RETRY_AFTER_MS]
+                // sonra bir kez daha denenir. Liste seçimi ya da içeriği
+                // değişince (damga değişir) ya da kullanıcı elle güncelleyince
+                // sayaç sıfırdan başlar.
+                var carry = 0
                 if (prefs.pendingBuildStamp == stamp) {
-                    Log.w(TAG, "Önceki derleme tamamlanmadı; otomatik yeniden deneme atlandı")
-                    buildHosts(ruleSources())
-                    publish(State.FAILED)
-                    return@execute
+                    carry = failedBuildAttempts()
+                    if (carry >= MAX_BUILD_ATTEMPTS &&
+                        System.currentTimeMillis() - prefs.pendingBuildTime > BUILD_RETRY_AFTER_MS
+                    ) {
+                        Log.w(TAG, "Bekleme süresi doldu; derleme bir kez daha denenecek")
+                        carry = MAX_BUILD_ATTEMPTS - 1
+                    }
+                    if (carry >= MAX_BUILD_ATTEMPTS) {
+                        Log.w(TAG, "Önceki derleme $carry kez tamamlanamadı; otomatik yeniden deneme atlandı")
+                        // Hızlı yol tablosu yine engeller. Eski damgalı ama
+                        // sağlam bir motor önbelleği varsa hiç motor
+                        // olmamasından iyidir (liste güncellemesinden önceki
+                        // sürüm); yoksa FAILED.
+                        buildHosts(ruleSources())
+                        if (loadStaleEngine()) {
+                            publish(State.READY)
+                        } else {
+                            publish(State.FAILED)
+                        }
+                        return@execute
+                    }
                 }
-                if (!rebuildFromDisk(stamp)) {
+                if (!rebuildFromDisk(stamp, carry)) {
                     // Hiç liste yok: ilk çalıştırma. İndirip derle.
                     refreshNow(force = true)
                 } else {
@@ -250,7 +355,7 @@ class AdblockService private constructor(context: Context) {
         // verdi) motor zaten güncel: 55-178 MB'lık tam derleme boşuna olur.
         val stampAfter = currentStamp()
         if (stampAfter == stampBefore && stampAfter == prefs.engineStamp &&
-            engineFile.isFile && engine.isValid()
+            engineFile.isFile && engine.isValid() && !engine.poisoned
         ) {
             publish(State.READY)
             return true
@@ -260,18 +365,21 @@ class AdblockService private constructor(context: Context) {
 
     /**
      * Motoru diskteki listelerden derler.
+     * @param carriedFailures aynı damgayla daha önce ölen derleme sayısı ([start])
      * @return kullanılabilir bir motor kurulduysa true
      */
-    private fun rebuildFromDisk(stamp: String): Boolean {
+    private fun rebuildFromDisk(stamp: String, carriedFailures: Int = 0): Boolean {
         val sources = ruleSources()
         // Hızlı yol motordan önce üretilir: derleme uzun sürerken de
         // engelleme çalışsın.
         buildHosts(sources)
 
         // Süreç derleme sırasında ölürse işaret kalır; [start] onu görüp
-        // aynı girdiyle yeniden denemez. Süreç yaşadığı sürece (istisna
-        // dahil) işaret kaldırılır.
-        prefs.pendingBuildStamp = stamp
+        // deneme sayısına göre yeniden dener ya da vazgeçer. Süreç yaşadığı
+        // sürece (istisna dahil) işaret kaldırılır. İşaret, deneme sayısı ve
+        // pid tek eşzamanlı yazımla kaydedilir; doğrulama işareti de burada
+        // boşaltılır (dosya yeniden yazılmadan önce).
+        prefs.beginEngineBuild(stamp, carriedFailures + 1, Process.myPid(), System.currentTimeMillis())
         try {
             val built = AdblockEngine.fromFiles(sources.paths, sources.extra)
             if (built == null) {
@@ -284,13 +392,16 @@ class AdblockService private constructor(context: Context) {
             // Derlenmiş motoru sakla: sonraki açılış saniyeler yerine milisaniye sürer.
             // Yazamazsak damga temizlenir; aksi halde açılışta bayat önbellek
             // güncel sanılıp yüklenirdi.
+            // (Doğrulama işareti derleme başında [Prefs.beginEngineBuild] ile
+            // boşaltıldı; yazım yarıda kalırsa açılışta yeni dosya tam
+            // özetle sınanır.)
             val saved = try {
                 built.serializeTo(engineFile)
             } catch (t: Throwable) {
                 Log.w(TAG, "Motor önbelleğe yazılamadı: ${t.message}")
                 false
             }
-            prefs.engineStamp = if (saved) stamp else ""
+            val seal = if (saved) sealOf(engineFile) else ""
 
             // Önbellek yazıldıysa motor ondan, eşlenmiş dosyadan yeniden
             // kurulur ve derlenen kopya bırakılır. Yoksa derlemenin yapıldığı
@@ -298,7 +409,29 @@ class AdblockService private constructor(context: Context) {
             // kalan parçalanmayı taşıyordu (SM-T320: native heap 56 MB;
             // yeniden açılışta 15 MB). Liste güncellemesi 3 günde bir ve her
             // liste ayarı değişikliğinde bu yoldan geçiliyor.
-            val mapped = if (saved) AdblockEngine.fromCacheFile(engineFile) else null
+            // Yeni yazılan dosya burada tam özetle doğrulanır; geçerse sonraki
+            // açılışlar özeti atlayabilir.
+            val mapped = if (saved) AdblockEngine.fromCacheFile(engineFile, verify = true) else null
+
+            // Damga, dosya damgası, doğrulama işareti ve bekleyen derleme
+            // işareti TEK eşzamanlı yazımla kalıcı olur ve bu, `engine.bin`
+            // atomik olarak yerine konduktan (yerel taraf: geçici dosya +
+            // fsync + rename) SONRA yapılır. Her kesinti anında durum
+            // tutarlıdır:
+            //  - yeniden adlandırmadan önce: eski dosya + eski damga/mühür
+            //    geçerli, işaret duruyor (eski motor yedek olarak yüklenebilir);
+            //  - yeniden adlandırma ile bu yazım arası: dosya mührü tutmaz,
+            //    açılışta bir kez yeniden derlenir (kalıcı FAILED olmaz);
+            //  - bu yazımdan sonra: yeni üçlü geçerli, işaret yok.
+            // Eskiden damgalar `apply()` ile eşzamansız yazılıyordu; süreç
+            // öldürülürse kayboluyor ve işaret tek başına kalıyordu.
+            // Yazamazsak damga temizlenir; aksi halde bayat önbellek
+            // güncel sanılıp yüklenirdi.
+            prefs.finishEngineBuild(
+                stamp = if (saved) stamp else "",
+                fileSeal = seal,
+                verifiedSeal = if (mapped != null) seal else ""
+            )
             if (mapped != null) {
                 built.close()
                 install(mapped)
@@ -308,7 +441,10 @@ class AdblockService private constructor(context: Context) {
             publish(State.READY)
             return sources.used > 0
         } finally {
-            prefs.pendingBuildStamp = ""
+            // Başarıda işaret [Prefs.finishEngineBuild] ile zaten silindi;
+            // burası yalnızca başarısızlık / istisna yolu içindir (okuma
+            // bellekten, ek yazım yok).
+            if (prefs.pendingBuildStamp.isNotEmpty()) prefs.clearPendingBuild()
             // Derlemenin geçici yapıları ve (varsa) eski motor serbest
             // bırakıldı; ayırıcı o sayfaları kendiliğinden geri vermiyor.
             releaseFreeMemory()
@@ -417,11 +553,141 @@ class AdblockService private constructor(context: Context) {
         }
     }
 
-    private fun install(built: AdblockEngine) {
+    private fun install(built: AdblockEngine, trial: Boolean = false) {
         val current = engine
-        if (current.isValid()) current.swap(built) else engine = built
+        val live = if (current.isValid()) {
+            current.swap(built)
+            current
+        } else {
+            built.also { engine = it }
+        }
+        live.onPoisoned = { onEnginePoisoned() }
+        live.onProven = if (trial) {
+            { engineCacheTrial = false }
+        } else null
+        if (!trial && engineCacheTrial) engineCacheTrial = false
         // Eski motorun kararları artık geçerli olmayabilir.
         decisions.clear()
+    }
+
+    /**
+     * API 30+: sürecin son ölümü yerel bir çöküş müydü. Daha eskilerde (ya
+     * da kayıt yoksa) `null`: yalnızca işarete güvenilir. Ön planda bir
+     * zorla durdurma ya da bellek yüzünden öldürülme önbelleği boş yere
+     * sildirmesin; tam derleme zayıf cihazda pahalı.
+     */
+    private fun lastExitWasNativeCrash(): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val am = app.getSystemService(android.app.ActivityManager::class.java) ?: return null
+            val last = am.getHistoricalProcessExitReasons(app.packageName, 0, 1).firstOrNull()
+                ?: return null
+            last.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Yarıda kalan derlemenin gerçekten başarısız sayılan deneme sayısı.
+     * Derlemeyi yürüten sürecin çıkış nedeni (API 30+) kullanıcı ya da sistem
+     * kaynaklı bir kapatma ise ([isDeliberateExit]) o deneme sayılmaz: motor
+     * bu yüzden kalıcı FAILED kalmamalı. Neden bilinmiyorsa (eski Android,
+     * kayıt silinmiş, bellek yüzünden öldürülme) deneme sayılır.
+     */
+    private fun failedBuildAttempts(): Int {
+        val attempts = prefs.pendingBuildAttempts.coerceAtLeast(1)
+        val reason = exitReasonOf(prefs.pendingBuildPid)
+        val deliberate = reason != null && isDeliberateExit(reason)
+        Log.i(TAG, "Yarım kalan derleme: deneme=$attempts, çıkış nedeni=$reason, kasıtlı=$deliberate")
+        return if (deliberate) attempts - 1 else attempts
+    }
+
+    /** API 30+: [pid]'li sürecin çıkış nedeni (`ApplicationExitInfo.REASON_*`); bilinmiyorsa null. */
+    private fun exitReasonOf(pid: Int): Int? {
+        if (android.os.Build.VERSION.SDK_INT < 30 || pid <= 0) return null
+        return try {
+            val am = app.getSystemService(android.app.ActivityManager::class.java) ?: return null
+            am.getHistoricalProcessExitReasons(app.packageName, pid, 1).firstOrNull()?.reason
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Kullanıcının ya da sistemin bilerek kapattığı süreçler: zorla durdurma /
+     * kaydırarak kapatma, kullanıcı durdurma, izin değişikliği, paket
+     * güncellemesi / durum değişikliği. Çöküş (CRASH, CRASH_NATIVE), ANR,
+     * SIGNALED ve LOW_MEMORY bilerek dışarıda: derlemenin kendisi bellek
+     * tüketip öldürülmüş olabilir.
+     */
+    private fun isDeliberateExit(reason: Int): Boolean = when (reason) {
+        android.app.ApplicationExitInfo.REASON_USER_REQUESTED,
+        android.app.ApplicationExitInfo.REASON_USER_STOPPED,
+        android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE,
+        REASON_PACKAGE_UPDATED, REASON_PACKAGE_STATE_CHANGE -> true
+        else -> false
+    }
+
+    /**
+     * Anahtardaki damga artık güncel listelerle eşleşmese de diskte sağlam
+     * (mührü tutan, doğrulanabilen) bir `engine.bin` varsa onu kurar. Derleme
+     * vazgeçildiğinde bir önceki liste sürümünün motoru, hiç motor olmamasından
+     * iyidir. Kurulan motor önbellekli motorlar gibi deneme işaretiyle
+     * korunur; yüklenemezse önbellek silinir.
+     * @return motor kurulduysa true
+     */
+    private fun loadStaleEngine(): Boolean {
+        if (prefs.engineStamp.isEmpty() || !engineFile.isFile) return false
+        val seal = sealOf(engineFile)
+        if (seal != prefs.engineFileSeal) return false
+        return try {
+            val verify = seal != prefs.engineVerifiedSeal
+            engineCacheTrial = true
+            val cached = AdblockEngine.fromCacheFile(engineFile, verify)
+            if (cached == null) {
+                dropEngineCache()
+                return false
+            }
+            if (verify) prefs.engineVerifiedSeal = seal
+            install(cached, trial = true)
+            releaseFreeMemory()
+            Log.i(TAG, "derleme vazgeçildi; eski damgalı sağlam motor kuruldu: ${engineFile.length() / 1024} KB")
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "Eski motor kurulamadı: ${t.message}")
+            engineCacheTrial = false
+            false
+        }
+    }
+
+    /** Önbellek dosyasını ve ona bağlı damgaları siler. */
+    private fun dropEngineCache() {
+        engineFile.delete()
+        prefs.engineStamp = ""
+        prefs.engineFileSeal = ""
+        prefs.engineVerifiedSeal = ""
+        engineCacheTrial = false
+    }
+
+    /**
+     * Yerel tarafta bir panik yakalandı ve motor zehirlendi (bozuk veri).
+     * Okuma kilidi tutan bir sorgu iş parçacığından gelir; asıl iş arka
+     * planda yapılır. Yeniden derleme bitene dek zehirli motor hiçbir şey
+     * engellemez, hızlı yol tablosu engellemeye devam eder.
+     */
+    private fun onEnginePoisoned() {
+        Log.e(TAG, "Motor yerel bir panikle zehirlendi; önbellek siliniyor, yeniden derlenecek")
+        decisions.clear()
+        io.execute {
+            try {
+                dropEngineCache()
+                rebuildFromDisk(currentStamp())
+            } catch (t: Throwable) {
+                Log.e(TAG, "Zehirlenen motor yeniden derlenemedi", t)
+                publish(State.FAILED)
+            }
+        }
     }
 
     /**
@@ -513,6 +779,12 @@ class AdblockService private constructor(context: Context) {
         }
     }
 
+    /**
+     * Dosyayı hiç okumaz: yalnızca `stat` alanları (boyut, değiştirilme
+     * zamanı). Önbellek dosyasının bütünlük denetimi bu damgayla yapılır.
+     */
+    private fun sealOf(file: File): String = "${file.length()}@${file.lastModified()}"
+
     /** Motorun hangi girdiden derlendiğini özetler; değişirse önbellek geçersizdir. */
     private fun currentStamp(): String {
         val sb = StringBuilder(ENGINE_FORMAT)
@@ -549,13 +821,28 @@ class AdblockService private constructor(context: Context) {
          *     çözülmeye çalışılmaz, motor doğrudan bir kez yeniden derlenir.
          * v4: dosyanın başında 3 bayt dolgu; motor dosyayı kopyalamadan
          *     eşleyerek kullanır (bkz. lib.rs `nativeFromCacheFile`).
+         * v5: 3 bayt dolgu yerine 19 baytlık Orbit başlığı (uzunluk +
+         *     xxHash32); bozuk ya da kısalmış dosya yüklemede reddedilir.
          */
-        private const val ENGINE_FORMAT = "v4"
+        private const val ENGINE_FORMAT = "v5"
 
         private const val BUNDLED_LIST = "default_filters.txt"
         private const val UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
         private const val RETRY_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val MIN_LIST_BYTES = 256
+
+        /**
+         * Aynı girdiyle tamamlanamayan derleme bu sayıya ulaşınca açılışta
+         * otomatik yeniden denenmez (OOM çöküş döngüsü koruması).
+         */
+        private const val MAX_BUILD_ATTEMPTS = 2
+
+        /** Vazgeçilmiş derleme bu süre sonra bir kez daha denenir. */
+        private const val BUILD_RETRY_AFTER_MS = 24L * 60 * 60 * 1000
+
+        /** `ApplicationExitInfo.REASON_PACKAGE_UPDATED` / `_PACKAGE_STATE_CHANGE` (API 34); sabit, çünkü minSdk düşük. */
+        private const val REASON_PACKAGE_UPDATED = 14
+        private const val REASON_PACKAGE_STATE_CHANGE = 15
 
         /** Bir liste kendi içinde başka listeleri çağırabilir; döngüye karşı sınır. */
         private const val MAX_INCLUDE_DEPTH = 3

@@ -3,7 +3,7 @@
 use crate::blocker::{Blocker, BlockerResult};
 use crate::cosmetic_filter_cache::{CosmeticFilterCache, UrlSpecificResources};
 use crate::cosmetic_filter_cache_builder::CosmeticFilterCacheBuilder;
-use crate::data_format::{DatFilePayload, deserialize_dat_file, serialize_dat_file};
+use crate::data_format::{DatFilePayload, deserialize_dat_file, deserialize_dat_file_fast, serialize_dat_file};
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::fb_network_builder::{NetworkFilterDebugData, NetworkRulesBuilder};
 use crate::filters::filter_data_context::{FilterDataContext, FilterDataContextRef};
@@ -465,14 +465,35 @@ impl Engine {
     ///
     /// Returns `Ok(true)` when the bytes are used in place and `Ok(false)`
     /// when the payload was misaligned and had to be copied.
+    /// Same as `deserialize_external`, but skips whole-file SeaHash verification
+    /// so that the file pages are not fault-read into memory upfront.
+    pub fn deserialize_external_fast(
+        &mut self,
+        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
+    ) -> Result<bool, DeserializationError> {
+        self.deserialize_external_inner(owner, false)
+    }
+
     pub fn deserialize_external(
         &mut self,
         owner: Box<dyn AsRef<[u8]> + Send + Sync>,
     ) -> Result<bool, DeserializationError> {
+        self.deserialize_external_inner(owner, true)
+    }
+
+    fn deserialize_external_inner(
+        &mut self,
+        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
+        verify_checksum: bool,
+    ) -> Result<bool, DeserializationError> {
         let current_tags = self.blocker.tags_enabled();
         let (offset, crate_version_matches) = {
             let bytes = (*owner).as_ref();
-            let payload = deserialize_dat_file(bytes)?;
+            let payload = if verify_checksum {
+                deserialize_dat_file(bytes)?
+            } else {
+                deserialize_dat_file_fast(bytes)?
+            };
             (
                 payload.data.as_ptr() as usize - bytes.as_ptr() as usize,
                 payload.crate_version_matches,
@@ -490,7 +511,11 @@ impl Engine {
                 Ok(true)
             }
             Err(owner) => {
-                let payload = deserialize_dat_file((*owner).as_ref())?;
+                let payload = if verify_checksum {
+                    deserialize_dat_file((*owner).as_ref())?
+                } else {
+                    deserialize_dat_file_fast((*owner).as_ref())?
+                };
                 let memory = load_flatbuffer_memory(payload)?;
                 self.install_memory(memory, current_tags);
                 Ok(false)

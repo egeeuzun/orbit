@@ -87,6 +87,12 @@ class OrbitWebViewClient(
         view: WebView,
         request: WebResourceRequest
     ): WebResourceResponse? {
+        // Teşhis: dış dilim (`WebView.APICallback...`) ile bu dilim arasındaki
+        // fark, geri çağrının gövdesi çalışmadan önce geçen kuyruk beklemesidir.
+        // Yalnızca hata ayıklama derlemesinde; release'te tek bir sabit okuma.
+        val tracing = BuildConfig.DEBUG
+        if (tracing) android.os.Trace.beginSection("OrbitSir")
+        try {
         // Файловая навигация (.apk и пр.): сайты без Content-Disposition
         // (auroraoss.com отдаёт APK как octet-stream) не запускают системный
         // DownloadListener, а WebView отражал бы пустую страницу. Перехват
@@ -183,6 +189,9 @@ class OrbitWebViewClient(
             return null
         }
         return blockedFor(request, url, type)
+        } finally {
+            if (tracing) android.os.Trace.endSection()
+        }
     }
 
     /**

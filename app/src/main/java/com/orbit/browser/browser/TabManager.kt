@@ -555,8 +555,12 @@ class TabManager(
      *
      * [Prefs.restoreTabs] burada denetlenmez; ne zaman geri yükleneceğine
      * çağıran (MainActivity) karar verir.
+     *
+     * [selectRestored] false ise hiçbir sekme seçilmez (canlanmaz): çağıran
+     * hemen ardından yeni bir sekme açıp seçecekse eski seçili sekmenin
+     * WebView'i boşuna kurulmasın.
      */
-    fun restoreSession(json: String = prefs.savedSession): Boolean {
+    fun restoreSession(json: String = prefs.savedSession, selectRestored: Boolean = true): Boolean {
         if (json.isEmpty()) return false
 
         return try {
@@ -576,7 +580,7 @@ class TabManager(
             }
 
             val target = selectedTab ?: _tabs.firstOrNull() ?: return false
-            select(target)
+            if (selectRestored) select(target)
             true
         } catch (_: Exception) {
             false

@@ -89,6 +89,19 @@ pub(crate) struct DatFilePayload<'a> {
 pub(crate) fn deserialize_dat_file(
     serialized: &[u8],
 ) -> Result<DatFilePayload<'_>, DeserializationError> {
+    deserialize_dat_file_inner(serialized, true)
+}
+
+pub(crate) fn deserialize_dat_file_fast(
+    serialized: &[u8],
+) -> Result<DatFilePayload<'_>, DeserializationError> {
+    deserialize_dat_file_inner(serialized, false)
+}
+
+fn deserialize_dat_file_inner(
+    serialized: &[u8],
+    verify_checksum: bool,
+) -> Result<DatFilePayload<'_>, DeserializationError> {
     if serialized.len() < HEADER_PREFIX_LENGTH || !serialized.starts_with(&ADBLOCK_RUST_DAT_MAGIC) {
         return Err(DeserializationError::BadHeader);
     }
@@ -99,16 +112,18 @@ pub(crate) fn deserialize_dat_file(
     }
     let data = &serialized[HEADER_PREFIX_LENGTH..];
 
-    // Check the hash to ensure the data isn't corrupted.
-    let expected_hash = &serialized[HASH_OFFSET..PKG_VERSION_OFFSET];
-    debug_assert_eq!(PKG_VERSION_OFFSET - HASH_OFFSET, 8);
-    let actual_hash = seahash::hash(data).to_le_bytes();
-    if expected_hash != actual_hash {
-        return Err(DeserializationError::BadChecksum {
-            // Unwrap safety: see debug_assert_eq above
-            expected: expected_hash.try_into().unwrap(),
-            actual: actual_hash,
-        });
+    if verify_checksum {
+        // Check the hash to ensure the data isn't corrupted.
+        let expected_hash = &serialized[HASH_OFFSET..PKG_VERSION_OFFSET];
+        debug_assert_eq!(PKG_VERSION_OFFSET - HASH_OFFSET, 8);
+        let actual_hash = seahash::hash(data).to_le_bytes();
+        if expected_hash != actual_hash {
+            return Err(DeserializationError::BadChecksum {
+                // Unwrap safety: see debug_assert_eq above
+                expected: expected_hash.try_into().unwrap(),
+                actual: actual_hash,
+            });
+        }
     }
     let crate_version_matches =
         serialized[PKG_VERSION_OFFSET..HEADER_PREFIX_LENGTH] == ADBLOCK_RUST_PKG_VERSION;

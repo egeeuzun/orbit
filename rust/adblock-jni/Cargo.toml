@@ -34,5 +34,10 @@ adblock = { path = "vendor/adblock" }
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+# Panikler JNI sınırını geçemez; `abort` ile süreç ölürdü. Bozuk bir
+# `engine.bin` (kısalmış ya da bit dönmesi) FlatBuffer erişiminde panik
+# üretebiliyor ve bu, uygulamayı her açılışta çökerten bir döngüye
+# dönüşüyordu. `unwind` + giriş noktalarındaki `catch` ile panik "sonuç yok"
+# olur, Kotlin önbelleği geçersiz sayıp motoru yeniden derler.
+panic = "unwind"
 strip = "symbols"

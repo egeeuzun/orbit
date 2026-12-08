@@ -240,14 +240,22 @@ class MainActivity : AppCompatActivity(),
         // ACTION_VIEW'idir; yeniden açılmamalı, sekmesi zaten listede.
         val restoredFromState = savedInstanceState != null && restoreInstanceTabs(savedInstanceState)
         if (!restoredFromState) {
+            // Durum paketi yok (başlatıcı simgesi, görev sistemce silinmiş,
+            // dış bağlantı). Önceki oturum kullanıcı çıkmadan bittiyse süreç
+            // öldürülmüştür: ayar ne olursa olsun sekmeler diskteki son
+            // oturumdan gelir. Ayar yalnızca bilerek çıkıştan sonrasını yönetir.
             val initialUrl = startUrl(intent)
+            val restore = !prefs.cleanExit || prefs.restoreTabs
+            val restored = restore && tabs.restoreSession(selectRestored = initialUrl == null)
             if (initialUrl != null) {
+                // Eski sekmelerin yanında yeni sekmede açılır.
                 tabs.newTab(initialUrl)
-            } else if (!(prefs.restoreTabs && tabs.restoreSession())) {
-                // Ayar kapalıysa soğuk açılış temiz başlar (eski davranış).
+            } else if (!restored) {
                 tabs.newTab(prefs.homePage)
             }
         }
+        // Bu oturum bilerek çıkışla kapanana dek "temiz değil" sayılır.
+        prefs.cleanExit = false
         refreshChrome()
         warmUpWebView()
         MediaPlaybackTracker.setListener(mediaStateListener)
@@ -464,7 +472,10 @@ class MainActivity : AppCompatActivity(),
         // Kullanıcı tarayıcıdan çıktı ve geri yükleme kapalı: diskteki son
         // oturum artık okunmayacak, adresler orada kalmasın. (recreate ve
         // süreç ölümünde isFinishing false olur / onDestroy hiç çağrılmaz.)
-        if (isFinishing && !prefs.restoreTabs) prefs.savedSession = ""
+        if (isFinishing && !isChangingConfigurations) {
+            prefs.cleanExit = true
+            if (!prefs.restoreTabs) prefs.savedSession = ""
+        }
         tabs.closeAll()
         super.onDestroy()
     }

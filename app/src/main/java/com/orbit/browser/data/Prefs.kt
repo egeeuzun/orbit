@@ -165,13 +165,97 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putString(KEY_STAMP, v) }
 
     /**
-     * Başlayıp bitmeyen motor derlemesinin girdi damgası. Derleme süreci
-     * öldürürse (OOM) açılışta aynı girdiyle yeniden denenmesin diye
-     * derlemeden önce **eşzamanlı** yazılır, bitince silinir.
+     * `engine.bin` dosyasının yazıldığı andaki boyutu ve değiştirilme zamanı
+     * (`boyut@zaman`). Açılışta dosyanın bu damgayla eşleşmesi aranır.
+     *
+     * Yalnızca `stat` çağrısı olan ucuz bir ön eleme; asıl bütünlük denetimi
+     * yerel taraftaki uzunluk + xxHash32 özetidir (lib.rs `cache`).
      */
-    var pendingBuildStamp: String
+    var engineFileSeal: String
+        get() = sp.getString(KEY_ENGINE_SEAL, "")!!
+        set(v) = sp.edit { putString(KEY_ENGINE_SEAL, v) }
+
+    /**
+     * Tam xxHash32 özeti doğrulanmış `engine.bin`'in [engineFileSeal] değeri
+     * (`sealOf`). Dosyanın şu anki damgası bununla eşleşiyorsa sonraki
+     * açılışlarda özet atlanır; yalnızca başlık denetlenir. Dosya yeniden
+     * yazılmadan önce boşaltılır, böylece yazım yarıda kesilirse bayat bir
+     * doğrulama işareti kalmaz. Yazım **eşzamanlı** yapılır.
+     */
+    var engineVerifiedSeal: String
+        get() = sp.getString(KEY_ENGINE_VERIFIED_SEAL, "")!!
+        set(v) = sp.edit(commit = true) { putString(KEY_ENGINE_VERIFIED_SEAL, v) }
+
+    /**
+     * Başlayıp bitmeyen motor derlemesinin girdi damgası. Derleme süreci
+     * öldürürse açılışta aynı girdiyle sonsuz yeniden denenmesin diye
+     * derlemeden önce **eşzamanlı** ([beginEngineBuild]) yazılır; derleme
+     * bitince [finishEngineBuild] ya da [clearPendingBuild] siler.
+     */
+    val pendingBuildStamp: String
         get() = sp.getString(KEY_PENDING_BUILD, "")!!
-        set(v) = sp.edit(commit = true) { putString(KEY_PENDING_BUILD, v) }
+
+    /**
+     * Aynı damgayla başlatılıp bitirilemeyen derleme sayısı (süren deneme
+     * dahil). Yalnızca [pendingBuildStamp] doluyken anlamlıdır. Eski sürümün
+     * bıraktığı işarette bu alan yoktur (0): işaret varsa en az bir deneme
+     * ölmüş demektir.
+     */
+    val pendingBuildAttempts: Int
+        get() = sp.getInt(KEY_PENDING_ATTEMPTS, 0)
+
+    /** Derlemeyi yürüten sürecin pid'i; çıkış nedenini sorgulamak için (API 30+). */
+    val pendingBuildPid: Int
+        get() = sp.getInt(KEY_PENDING_PID, 0)
+
+    /** Son derleme denemesinin başlangıç zamanı (ms); bekleme süresi için. */
+    val pendingBuildTime: Long
+        get() = sp.getLong(KEY_PENDING_TIME, 0L)
+
+    /**
+     * Derleme başlarken **tek bir eşzamanlı yazımla**: işaret + deneme sayısı +
+     * pid + zaman damgası kaydedilir ve doğrulama işareti boşaltılır.
+     * Doğrulama işareti `engine.bin` yeniden yazılmadan önce silinmeli
+     * (bkz. [engineVerifiedSeal]); ayrı yazım yerine buraya katıldı, derleme
+     * başına bir `fsync` eksik.
+     */
+    fun beginEngineBuild(stamp: String, attempts: Int, pid: Int, now: Long) {
+        sp.edit(commit = true) {
+            putString(KEY_PENDING_BUILD, stamp)
+            putInt(KEY_PENDING_ATTEMPTS, attempts)
+            putInt(KEY_PENDING_PID, pid)
+            putLong(KEY_PENDING_TIME, now)
+            putString(KEY_ENGINE_VERIFIED_SEAL, "")
+        }
+    }
+
+    /**
+     * Derleme başarıyla (ya da önbelleğe yazılamayarak) bittiğinde: yeni
+     * üçlü (damga, dosya damgası, doğrulama işareti) ve bekleyen derleme
+     * işaretinin silinmesi **tek eşzamanlı yazımla** kalıcı olur. Böylece
+     * her kesinti anında ya eski durum (işaret duruyor) ya da tam yeni durum
+     * görülür; damga yazılıp işaret kalmış (ya da tersi) bir ara hâl olmaz.
+     */
+    fun finishEngineBuild(stamp: String, fileSeal: String, verifiedSeal: String) {
+        sp.edit(commit = true) {
+            putString(KEY_STAMP, stamp)
+            putString(KEY_ENGINE_SEAL, fileSeal)
+            putString(KEY_ENGINE_VERIFIED_SEAL, verifiedSeal)
+            removePending()
+        }
+    }
+
+    /** Bekleyen derleme işaretini siler (derleme süreç yaşarken bitti ya da başarısız oldu). */
+    fun clearPendingBuild() {
+        sp.edit(commit = true) { removePending() }
+    }
+
+    private fun SharedPreferences.Editor.removePending() {
+        remove(KEY_PENDING_BUILD)
+        remove(KEY_PENDING_ATTEMPTS)
+        remove(KEY_PENDING_PID)
+        remove(KEY_PENDING_TIME)
+    }
 
     var blockedCount: Long
         get() = sp.getLong(KEY_BLOCKED, 0L)
@@ -369,7 +453,8 @@ class Prefs(context: Context) {
      * Yalnızca *soğuk açılışta* (kullanıcı tarayıcıdan çıkıp yeniden açtı)
      * son oturumun geri yüklenip yüklenmeyeceği. recreate() ve sistemin
      * süreci öldürmesi bu ayardan bağımsızdır: sekmeler orada her zaman
-     * `onSaveInstanceState` ile geri gelir (bkz. MainActivity).
+     * `onSaveInstanceState` ile, paket yoksa (başlatıcıdan açılış) diskteki
+     * son oturumdan geri gelir (bkz. [cleanExit], MainActivity).
      */
     var restoreTabs: Boolean
         get() = sp.getBoolean(KEY_RESTORE_TABS, false)
@@ -380,6 +465,17 @@ class Prefs(context: Context) {
         // который не попадает в облачный бэкап и перенос (см. backup_rules).
         get() = spSession.getString(KEY_SAVED_SESSION, "")!!
         set(v) = spSession.edit { putString(KEY_SAVED_SESSION, v) }
+
+    /**
+     * Son oturum kullanıcının bilerek çıkışıyla mı bitti (geri tuşu/Çıkış →
+     * `onDestroy` + `isFinishing`)? Oturum başlarken false yapılır; süreç
+     * sistemce öldürülürse true'ya hiç dönmez. Soğuk açılışta false ise
+     * sekmeler [restoreTabs]'tan bağımsız geri yüklenir. Varsayılan true:
+     * bu bayraktan önceki sürümlerden gelende eski davranış korunur.
+     */
+    var cleanExit: Boolean
+        get() = spSession.getBoolean(KEY_CLEAN_EXIT, true)
+        set(v) = spSession.edit { putBoolean(KEY_CLEAN_EXIT, v) }
 
     /**
      * İstek başına okunan ayarların bellek içi kopyası.
@@ -482,7 +578,12 @@ class Prefs(context: Context) {
         private const val KEY_LAST_UPDATE = "last_update"
         private const val KEY_LAST_ATTEMPT = "last_list_attempt"
         private const val KEY_STAMP = "engine_stamp"
+        private const val KEY_ENGINE_SEAL = "engine_file_seal"
+        private const val KEY_ENGINE_VERIFIED_SEAL = "engine_verified_seal"
         private const val KEY_PENDING_BUILD = "engine_pending_build"
+        private const val KEY_PENDING_ATTEMPTS = "engine_pending_attempts"
+        private const val KEY_PENDING_PID = "engine_pending_pid"
+        private const val KEY_PENDING_TIME = "engine_pending_time"
         private const val KEY_BLOCKED = "blocked_count"
         private const val KEY_ALLOWLIST = "allowlist"
         private const val KEY_THEME = "theme"
@@ -511,6 +612,7 @@ class Prefs(context: Context) {
         const val FEATURE_LIB = "lib"
         private const val KEY_RESTORE_TABS = "restore_tabs"
         private const val KEY_SAVED_SESSION = "saved_session"
+        private const val KEY_CLEAN_EXIT = "clean_exit"
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_HIDDEN_SHORTCUTS = "hidden_shortcuts"
 

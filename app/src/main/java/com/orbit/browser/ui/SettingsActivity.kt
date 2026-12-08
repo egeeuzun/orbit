@@ -69,8 +69,9 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.pref_restore_tabs_sum),
             prefs.restoreTabs
         ) {
+            // Diskteki oturum burada silinmez: süreç ölümünde ayardan
+            // bağımsız gerekir; bilerek çıkışta onDestroy siler.
             prefs.restoreTabs = it
-            if (!it) prefs.savedSession = ""
         }
 
         header(R.string.settings_blocking)
