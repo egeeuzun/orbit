@@ -357,6 +357,7 @@ class OrbitWebViewClient(
         if (!WebViewFactory.Features.documentStartScript && url != BLANK) {
             if (prefs.doNotTrack) view.evaluateJavascript(WebViewFactory.GPC_SCRIPT, null)
             if (prefs.blockWebRtc) view.evaluateJavascript(WebViewFactory.WEBRTC_BLOCK_SCRIPT, null)
+            WebViewFactory.perfScriptFallback(prefs)?.let { view.evaluateJavascript(it, null) }
         }
     }
 

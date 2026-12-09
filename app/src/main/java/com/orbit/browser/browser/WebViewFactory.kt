@@ -480,6 +480,19 @@ object WebViewFactory {
         }
     }
 
+    /**
+     * Belge başı betiği desteklenmeyen WebView'ler (ör. 95 ve öncesi) için:
+     * aynı betik `onPageStarted`'ta çalıştırılır. Erken ayrıştırılan
+     * görsellere yetişmez ama sonradan eklenenleri yakalar.
+     */
+    fun perfScriptFallback(prefs: Prefs): String? {
+        if (Features.documentStartScript) return null
+        val wanted = prefs.optimizations || prefs.gpuEase ||
+            (prefs.turboPack && (prefs.turboContentVis || prefs.turboNoAnim)) ||
+            prefs.siteOverrides.isNotEmpty()
+        return if (wanted) buildPerfScript(prefs) else null
+    }
+
     private fun buildPerfScript(prefs: Prefs): String {
         val sb = StringBuilder()
         sb.append("(function(){")
@@ -498,18 +511,24 @@ object WebViewFactory {
         sb.append("var hn=location.hostname;var ov=null;")
         sb.append("for(var i=0;i<O.length;i++){if(O[i].h===hn){ov=O[i].f;break;}}")
         sb.append("function get(k){return ov&&(k in ov)?ov[k]:G[k];}")
+        // Belge başında <html> henüz yok: stil, kök öğe oluşunca eklenir.
+        sb.append("function addStyle(css){var s=document.createElement('style');s.textContent=css;")
+        sb.append("function put(){var r=document.head||document.documentElement;if(!r)return false;r.appendChild(s);return true;}")
+        sb.append("if(!put()){var o=new MutationObserver(function(){if(put())o.disconnect();});o.observe(document,{childList:true});}}")
+        // Her parça ayrı: biri hata verirse diğerleri yine çalışır.
+        sb.append("function run(f){try{f();}catch(e){}}")
         sb.append("if(get('base')){")
-        sb.append(LAZY_SCRIPT)
-        sb.append(VIEWPORT_SCRIPT)
+        sb.append("run(function(){").append(LAZY_SCRIPT).append("});")
+        sb.append("run(function(){").append(VIEWPORT_SCRIPT).append("});")
         sb.append("}")
         sb.append("if(get('cv')){")
-        sb.append(CONTENT_VIS_SCRIPT)
+        sb.append("run(function(){").append(CONTENT_VIS_SCRIPT).append("});")
         sb.append("}")
         sb.append("if(get('anim')){")
-        sb.append(NO_ANIM_SCRIPT)
+        sb.append("run(function(){").append(NO_ANIM_SCRIPT).append("});")
         sb.append("}")
         sb.append("if(get('gpu')){")
-        sb.append(GPU_SCRIPT)
+        sb.append("run(function(){").append(GPU_SCRIPT).append("});")
         sb.append("}")
         sb.append("})();")
         return sb.toString()
@@ -578,13 +597,16 @@ object WebViewFactory {
     /** Базовый пакет: lazy-загрузка картинок + async-декод (и на новые узлы). */
     private const val LAZY_SCRIPT = """
         (function () {
+          function mark(img) {
+            if (!img.getAttribute('loading')) { img.loading = 'lazy'; }
+            img.decoding = 'async';
+          }
           function scan(root) {
+            // Eklenen düğüm çoğu zaman <img>'nin kendisi; getElementsByTagName
+            // yalnızca alt öğelere baktığı için eskiden atlanıyordu.
+            if (root.tagName === 'IMG') { mark(root); return; }
             var imgs = (root.getElementsByTagName ? root.getElementsByTagName('img') : []);
-            for (var i = 0; i < imgs.length; i++) {
-              var img = imgs[i];
-              if (!img.getAttribute('loading')) { img.loading = 'lazy'; }
-              img.decoding = 'async';
-            }
+            for (var i = 0; i < imgs.length; i++) { mark(imgs[i]); }
           }
           scan(document);
           new MutationObserver(function (ms) {
@@ -593,7 +615,10 @@ object WebViewFactory {
                 if (ms[m].addedNodes[n].nodeType === 1) { scan(ms[m].addedNodes[n]); }
               }
             }
-          }).observe(document.documentElement, { childList: true, subtree: true });
+          // Belge başında `documentElement` henüz yok (null); belgenin
+          // kendisi her zaman var. Eskiden `observe(null)` hata veriyor,
+          // gözlemci hiç kurulmuyordu.
+          }).observe(document, { childList: true, subtree: true });
         })();
     """
 
@@ -601,51 +626,50 @@ object WebViewFactory {
     private const val CONTENT_VIS_SCRIPT = """
         (function () {
           if (CSS.supports('content-visibility', 'auto')) {
-            var s = document.createElement('style');
-            s.textContent = 'main,article,section,[class*="feed"],[class*="timeline"]{content-visibility:auto;contain-intrinsic-size:auto 800px;}';
-            document.documentElement.appendChild(s);
+            addStyle('main,article,section,[class*="feed"],[class*="timeline"]{content-visibility:auto;contain-intrinsic-size:auto 800px;}');
           }
         })();
     """
 
     /**
-     * Базовый пакет: сторожевик viewport — если SPA удалил/не отдал
-     * viewport-meta (сайт начинает рендериться в широком desktop-вьюпорте),
-     * возвращаем его. Существующий meta не трогаем.
+     * Temel paket: viewport bekçisi. Sayfanın kendi viewport etiketi
+     * sonradan (SPA geçişinde) silinirse aynı içerikle geri koyar.
+     *
+     * Eskiden belge başında "etiket yok" sanıp `width=device-width`
+     * ekliyordu: o an sayfanın kendi etiketi daha okunmamıştı. Üstelik
+     * `document.head` henüz null olduğu için betik orada çöküyor, aynı
+     * paketteki diğer parçaları da durduruyordu. Hiç viewport'u olmayan
+     * masaüstü sitelerine artık dokunulmaz.
      */
     private const val VIEWPORT_SCRIPT = """
         (function () {
-          var ensure = function () {
-            if (document.querySelector('meta[name=viewport]')) return;
-            var m = document.createElement('meta');
-            m.setAttribute('name', 'viewport');
-            m.setAttribute('content', 'width=device-width,initial-scale=1');
-            document.head.appendChild(m);
-          };
-          ensure();
-          if (document.head) {
+          document.addEventListener('DOMContentLoaded', function () {
+            var m = document.querySelector('meta[name=viewport]');
+            if (!m || !document.head) return;
+            var content = m.getAttribute('content');
             new MutationObserver(function () {
-              if (!document.querySelector('meta[name=viewport]')) { ensure(); }
-            }).observe(document.head, { childList: true, subtree: true });
-          }
+              var cur = document.querySelector('meta[name=viewport]');
+              if (cur) { content = cur.getAttribute('content'); return; }
+              var n = document.createElement('meta');
+              n.setAttribute('name', 'viewport');
+              n.setAttribute('content', content);
+              document.head.appendChild(n);
+            }).observe(document.head, { childList: true });
+          });
         })();
     """
 
     /** Турбо: отключить CSS-анимации и переходы. */
     private const val NO_ANIM_SCRIPT = """
         (function () {
-          var s = document.createElement('style');
-          s.textContent = '*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;}';
-          document.documentElement.appendChild(s);
+          addStyle('*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;}');
         })();
     """
 
     /** Турбо: GPU-облегчение — тени/blur/fixed-фоны выключены (дешевле скролл). */
     private const val GPU_SCRIPT = """
         (function () {
-          var s = document.createElement('style');
-          s.textContent = '*,*::before,*::after{box-shadow:none!important;filter:none!important;backdrop-filter:none!important;}*{background-attachment:scroll!important;}';
-          document.documentElement.appendChild(s);
+          addStyle('*,*::before,*::after{box-shadow:none!important;filter:none!important;backdrop-filter:none!important;}*{background-attachment:scroll!important;}');
         })();
     """
 }
