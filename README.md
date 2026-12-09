@@ -56,6 +56,35 @@ Full changelog, in Russian and English: [CHANGES.md](CHANGES.md) —
 
 ---
 
+## 📥 Installing & Updates
+
+Download the APK from the [latest release](https://github.com/egeeuzun/orbit/releases/latest):
+
+| APK | For |
+|---|---|
+| `orbit-<version>-arm64-v8a.apk` | Most phones and tablets from the last several years |
+| `orbit-<version>-armeabi-v7a.apk` | Older or 32-bit devices |
+| `orbit-<version>-x86_64.apk` | Emulators and x86 devices |
+| `orbit-<version>-universal.apk` | Any device, if you're not sure (larger download) |
+
+Each release includes `SHA256SUMS.txt` for checking the download.
+
+### Automatic update notifications with Obtainium
+
+Orbit doesn't check for updates by itself. To be notified when a new version comes out,
+use [Obtainium](https://github.com/ImranR98/Obtainium), which installs and updates apps
+straight from their GitHub releases:
+
+1. Install Obtainium.
+2. Tap **Add App**, paste `https://github.com/egeeuzun/orbit` as the source URL and tap **Add**.
+3. If Obtainium asks which APK to use, pick the one for your device from the table above
+   (usually `arm64-v8a`).
+
+Obtainium then checks the releases in the background, notifies you when a new version is
+published and installs it as an update over your current one.
+
+---
+
 ## ✨ Features
 
 ### 🛡️ 1. Ad Blocking
