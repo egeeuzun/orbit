@@ -18,6 +18,8 @@ class AboutActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityAboutBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Android 15+ kenardan kenara: araç çubuğu durum çubuğunun altına binmesin.
+        SystemBars.fitContent(this)
         setupSystemBars()
 
         setSupportActionBar(binding.toolbar)

@@ -27,6 +27,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.color.MaterialColors
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
@@ -559,38 +560,54 @@ class MainActivity : AppCompatActivity(),
         // sıfırlar; o an layout'u değiştirirsek WebView yeniden düzenlenir ve
         // sayfa en üste atlar — bu yüzden tam ekranda padding dondurulur.
         val bottomSidePadding = resources.getDimensionPixelSize(R.dimen.bottom_bar_side_padding)
+        // Pencere zemini (overdraw için) kaldırıldığından ve Android 15+
+        // çubuk renklerini artık uygulamadığından, çubukların arkası burada
+        // boyanır: yalnızca kenar şeritleri, eski `statusBarColor` /
+        // `navigationBarColor` renkleriyle. Alt çubuklu düzende gezinme
+        // şeridini ve yan boşlukları alt kabın kendi zemini kaplar.
+        val surface = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorSurface)
+        val barColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorSurfaceContainer)
+        // onResume her dönüşte burayı yeniden çağırır; insetler değişmediyse
+        // sistem onları yeniden göndermez. Yeni (boş) bir şerit konursa durum
+        // çubuğunun arkası siyah kalıyor ve koyu simgeler görünmez oluyordu
+        // (Ayarlar'dan geri dönüş): mevcut şerit korunur, insetler istenir.
+        val bands = binding.browserRoot.background as? SystemBars.BandDrawable
+            ?: SystemBars.BandDrawable(topColor = surface, sideColor = surface, bottomColor = barColor)
+                .also { binding.browserRoot.background = it }
+        if (!urlBarOnTop) binding.bottomContainer.setBackgroundColor(barColor)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             if (customView == null) {
-                val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                val safe = SystemBars.safeInsets(insets)
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                val top = max(systemBars.top, cutout.top)
-                val bottom = max(systemBars.bottom, max(cutout.bottom, ime.bottom))
+                val top = safe.top
+                val bottom = max(safe.bottom, ime.bottom)
+                // Yatayda kamera deliği ya da 3 düğmeli gezinme çubuğu yanda
+                // durur: sayfa ve çubuklar onların altına girmesin.
+                val left = safe.left
+                val right = safe.right
                 if (urlBarOnTop) {
                     // Üst çubuklu düzen (klasik): adres çubuğu durum çubuğunun
                     // altına oturur; alt navigasyon/klavye boşluğu tüm kökten
                     // uygulanır ki webContainer klavye açılınca daralsın.
-                    binding.browserRoot.setPadding(
-                        systemBars.left,
-                        top,
-                        systemBars.right,
-                        bottom
-                    )
+                    binding.browserRoot.setPadding(left, top, right, bottom)
+                    bands.setBands(left, top, right, bottom)
                     binding.bottomContainer.updatePadding(left = 0, right = 0, bottom = 0)
                 } else {
                     // Alt çubuklu düzen (varsayılan telefon): sayfa alanı durum
                     // çubuğunun altında başlar; alt çubuk navigasyon çubuğu,
                     // klavye ve kesim boşluğunu üstlenir.
-                    binding.browserRoot.setPadding(0, top, 0, 0)
+                    binding.browserRoot.setPadding(left, top, right, 0)
+                    bands.setBands(left, top, right, 0)
                     binding.bottomContainer.updatePadding(
-                        left = systemBars.left + bottomSidePadding,
-                        right = systemBars.right + bottomSidePadding,
+                        left = bottomSidePadding,
+                        right = bottomSidePadding,
                         bottom = bottom
                     )
                 }
             }
             insets
         }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     override fun onTrimMemory(level: Int) {

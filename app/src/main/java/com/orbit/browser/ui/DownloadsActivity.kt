@@ -36,6 +36,8 @@ class DownloadsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Android 15+ kenardan kenara: araç çubuğu durum çubuğunun altına binmesin.
+        SystemBars.fitContent(this)
         Downloads.init(this)
 
         setSupportActionBar(binding.toolbar)
