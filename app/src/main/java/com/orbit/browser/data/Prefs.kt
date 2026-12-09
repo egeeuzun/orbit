@@ -9,6 +9,8 @@ import java.util.HashSet
 /** Tüm ayarlar tek bir SharedPreferences dosyasında; ekstra bağımlılık yok. */
 class Prefs(context: Context) {
 
+    private val app: Context = context.applicationContext
+
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("orbit", Context.MODE_PRIVATE)
             .also { Hot.attach(it) }
@@ -366,10 +368,17 @@ class Prefs(context: Context) {
             else -> if (smallestScreenWidthDp >= TABLET_SW_THRESHOLD_DP) URL_BAR_TOP else URL_BAR_BOTTOM
         }
 
-    /** 1 GB RAM'de aynı anda canlı tutulacak WebView sayısı. */
-    var liveTabLimit: Int
-        get() = sp.getInt(KEY_LIVE_TABS, 1)
+    /**
+     * Kullanıcının seçimi: [LIVE_TABS_AUTO] (varsayılan) ya da elle bir sayı.
+     * Eskiden varsayılan her cihazda 1'di; elle seçilmiş değerler korunur.
+     */
+    var liveTabSetting: Int
+        get() = sp.getInt(KEY_LIVE_TABS, LIVE_TABS_AUTO)
         set(v) = sp.edit { putInt(KEY_LIVE_TABS, v) }
+
+    /** Aynı anda canlı tutulacak WebView sayısı (otomatikse RAM'e göre). */
+    val liveTabLimit: Int
+        get() = liveTabSetting.takeIf { it > 0 } ?: autoLiveTabs(app)
 
     var blockImages: Boolean
         get() = sp.getBoolean(KEY_BLOCK_IMAGES, false)
@@ -632,6 +641,43 @@ class Prefs(context: Context) {
         /** Chrome'un yakınlaştırma basamakları; − / + bunlar arasında gezer. */
         val PAGE_ZOOM_LEVELS = intArrayOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300)
         private const val KEY_LIVE_TABS = "live_tabs"
+
+        const val LIVE_TABS_AUTO = 0
+
+        @Volatile private var autoLiveTabsCache = 0
+
+        /** Cihazın toplam RAM'i (bayt); okunamazsa 0. */
+        fun totalRam(context: Context): Long = try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+        } catch (_: Throwable) {
+            0L
+        }
+
+        /**
+         * RAM'e göre canlı sekme sayısı. Sistemin bildirdiği toplam, kutudaki
+         * değerden biraz azdır (2 GB → ~1,8 GB), eşikler buna göre. Her
+         * oluşturucu sayfaya göre 100–300 MB tutar; bellek sıkışınca
+         * [com.orbit.browser.browser.TabManager.trimMemory] yine uyutur.
+         */
+        fun autoLiveTabs(context: Context): Int {
+            autoLiveTabsCache.takeIf { it > 0 }?.let { return it }
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val gb = totalRam(context) / (1024.0 * 1024 * 1024)
+            var n = when {
+                am?.isLowRamDevice == true || gb <= 0.0 || gb < 1.5 -> 1
+                gb < 2.5 -> 2
+                gb < 3.5 -> 3
+                gb < 5.0 -> 4
+                gb < 7.0 -> 6
+                else -> 8
+            }
+            // Android 7 ve öncesi: WebView oluşturucusu uygulama sürecinin
+            // içinde; sekmeler aynı süreci şişirir, süreç topluca ölür.
+            if (android.os.Build.VERSION.SDK_INT < 26) n = n.coerceAtMost(2)
+            autoLiveTabsCache = n
+            return n
+        }
         private const val KEY_BLOCK_IMAGES = "block_images"
         private const val KEY_OPTIMIZATIONS = "optimizations"
         private const val KEY_TURBO_PACK = "turbo_pack"

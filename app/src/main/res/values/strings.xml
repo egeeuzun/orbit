@@ -99,7 +99,9 @@
     <string name="pref_clear_exit">Clear data on exit</string>
     <string name="pref_clear_now">Clear browsing data</string>
     <string name="pref_live_tabs">Live tabs in memory</string>
-    <string name="pref_live_tabs_sum">1 recommended for low RAM; background tabs are suspended</string>
+    <string name="pref_live_tabs_auto">Automatic (%1$d)</string>
+    <string name="pref_live_tabs_auto_sum">Automatic: %1$d tabs for %2$s RAM; other tabs are suspended</string>
+    <string name="pref_live_tabs_manual_sum">%1$d (automatic would be %2$d for this device)</string>
     <string name="pref_block_images">Block images</string>
     <string name="pref_block_images_sum">Saves data and memory</string>
     <string name="pref_optimizations">Optimization</string>

@@ -95,7 +95,9 @@
     <string name="pref_clear_exit">Çıkışta verileri temizle</string>
     <string name="pref_clear_now">Tarama verilerini temizle</string>
     <string name="pref_live_tabs">Bellekte tutulacak sekme</string>
-    <string name="pref_live_tabs_sum">Düşük RAM\'de 1 önerilir; diğer sekmeler uyutulur</string>
+    <string name="pref_live_tabs_auto">Otomatik (%1$d)</string>
+    <string name="pref_live_tabs_auto_sum">Otomatik: %2$s RAM için %1$d sekme; diğer sekmeler uyutulur</string>
+    <string name="pref_live_tabs_manual_sum">%1$d (bu cihaz için otomatik değer %2$d)</string>
     <string name="pref_block_images">Görselleri yükleme</string>
     <string name="pref_block_images_sum">Veri ve bellek tasarrufu</string>
     <string name="pref_theme">Tema</string>

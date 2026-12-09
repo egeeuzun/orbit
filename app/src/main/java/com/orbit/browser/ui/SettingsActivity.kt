@@ -141,7 +141,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         header(R.string.settings_performance)
-        action(getString(R.string.pref_live_tabs), getString(R.string.pref_live_tabs_sum)) {
+        action(getString(R.string.pref_live_tabs), liveTabsSummary()) {
             chooseLiveTabs()
         }
         switch(
@@ -528,13 +528,28 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun liveTabsSummary(): String {
+        val auto = com.orbit.browser.data.Prefs.autoLiveTabs(this)
+        val ram = com.orbit.browser.data.Prefs.totalRam(this)
+        return if (prefs.liveTabSetting == com.orbit.browser.data.Prefs.LIVE_TABS_AUTO) {
+            getString(R.string.pref_live_tabs_auto_sum, auto, android.text.format.Formatter.formatShortFileSize(this, ram))
+        } else {
+            getString(R.string.pref_live_tabs_manual_sum, prefs.liveTabSetting, auto)
+        }
+    }
+
     private fun chooseLiveTabs() {
-        val options = arrayOf("1", "2", "3")
-        val checked = options.indexOf(prefs.liveTabLimit.toString()).coerceAtLeast(0)
+        val values = intArrayOf(com.orbit.browser.data.Prefs.LIVE_TABS_AUTO, 1, 2, 3, 4, 6, 8)
+        val auto = com.orbit.browser.data.Prefs.autoLiveTabs(this)
+        val labels = values.map {
+            if (it == com.orbit.browser.data.Prefs.LIVE_TABS_AUTO) getString(R.string.pref_live_tabs_auto, auto)
+            else it.toString()
+        }.toTypedArray()
+        val checked = values.indexOf(prefs.liveTabSetting).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle(R.string.pref_live_tabs)
-            .setSingleChoiceItems(options, checked) { dialog, which ->
-                prefs.liveTabLimit = options[which].toInt()
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                prefs.liveTabSetting = values[which]
                 dialog.dismiss()
                 build()
             }
