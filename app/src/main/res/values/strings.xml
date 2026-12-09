@@ -324,4 +324,22 @@
     <string name="pref_builtin_downloader">Orbit download manager</string>
     <string name="pref_builtin_downloader_sum">Faster downloads over several connections, with pause and resume. Turn off to use the system download manager.</string>
     <string name="pref_download_connections">Connections per download</string>
+    <string name="qr_scan">Scan QR code</string>
+    <string name="qr_hint">Point the camera at a QR code</string>
+    <string name="qr_from_image">Scan from image</string>
+    <string name="qr_torch">Flashlight</string>
+    <string name="qr_decoding">Looking for a QR code…</string>
+    <string name="qr_no_camera_permission">Camera access is off. You can still scan a QR code from an image.</string>
+    <string name="qr_no_camera">This device has no camera. You can scan a QR code from an image.</string>
+    <string name="qr_camera_error">The camera could not be opened. You can scan a QR code from an image.</string>
+    <string name="qr_not_found">No QR code found in this image</string>
+    <string name="qr_result_link">Link in QR code</string>
+    <string name="qr_result_wifi">Wi-Fi network</string>
+    <string name="qr_result_text">Text in QR code</string>
+    <string name="qr_open">Open</string>
+    <string name="qr_search">Search</string>
+    <string name="qr_copy">Copy</string>
+    <string name="qr_copied">Copied</string>
+    <string name="qr_close">Close</string>
+    <string name="qr_wifi_copy_password">Copy password</string>
 </resources>

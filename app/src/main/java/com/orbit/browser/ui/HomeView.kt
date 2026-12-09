@@ -46,6 +46,9 @@ class HomeView @JvmOverloads constructor(
 
     var onSearchBoxClick: (() -> Unit)? = null
 
+    /** Arama kutusunun sonundaki QR düğmesi. */
+    var onQrClick: (() -> Unit)? = null
+
     /** Ekran genişliğine göre değişen kısayol sütunu sayısı (telefon 4,
      *  tablet 6, büyük tablet 8). */
     private val columns: Int = context.resources.getInteger(R.integer.home_shortcut_columns)
@@ -65,6 +68,7 @@ class HomeView @JvmOverloads constructor(
         binding.shortcutGrid.adapter = adapter
         binding.shortcutGrid.setHasFixedSize(true)
         binding.homeSearchBox.setOnClickListener { onSearchBoxClick?.invoke() }
+        binding.homeQr.setOnClickListener { onQrClick?.invoke() }
     }
 
     /** Motor durumu satırı; boşsa yerine "geçmiş yok" metni gösterilir. */

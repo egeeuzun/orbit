@@ -304,4 +304,22 @@
     <string name="pref_builtin_downloader">Orbit indirme yöneticisi</string>
     <string name="pref_builtin_downloader_sum">Birden çok bağlantıyla daha hızlı indirme, duraklatıp sürdürme. Kapatırsanız sistemin indirme yöneticisi kullanılır.</string>
     <string name="pref_download_connections">İndirme başına bağlantı</string>
+    <string name="qr_scan">QR kodu tara</string>
+    <string name="qr_hint">Kamerayı bir QR koduna tutun</string>
+    <string name="qr_from_image">Görselden tara</string>
+    <string name="qr_torch">Fener</string>
+    <string name="qr_decoding">QR kod aranıyor…</string>
+    <string name="qr_no_camera_permission">Kamera izni kapalı. Yine de bir görseldeki QR kodu tarayabilirsiniz.</string>
+    <string name="qr_no_camera">Bu cihazda kamera yok. Bir görseldeki QR kodu tarayabilirsiniz.</string>
+    <string name="qr_camera_error">Kamera açılamadı. Bir görseldeki QR kodu tarayabilirsiniz.</string>
+    <string name="qr_not_found">Bu görselde QR kod bulunamadı</string>
+    <string name="qr_result_link">QR koddaki bağlantı</string>
+    <string name="qr_result_wifi">Wi-Fi ağı</string>
+    <string name="qr_result_text">QR koddaki metin</string>
+    <string name="qr_open">Aç</string>
+    <string name="qr_search">Ara</string>
+    <string name="qr_copy">Kopyala</string>
+    <string name="qr_copied">Kopyalandı</string>
+    <string name="qr_close">Kapat</string>
+    <string name="qr_wifi_copy_password">Şifreyi kopyala</string>
 </resources>

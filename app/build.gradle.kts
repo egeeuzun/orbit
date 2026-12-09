@@ -143,4 +143,9 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.material)
+    // QR tarayıcı: ZXing (Apache-2.0, ağ/telemetri yok). 4.x varsayılanda
+    // core 3.4+ ister (API 24+); API 21 için kütüphanenin önerdiği gibi
+    // core 3.3.0 ile ve geçişli bağımlılıksız alınır.
+    implementation(libs.zxing.embedded) { isTransitive = false }
+    implementation(libs.zxing.core)
 }

@@ -131,6 +131,38 @@ class MainActivity : AppCompatActivity(),
     private var hintEngineUrl: String? = null
     private var hintText: String = ""
 
+    /** QR tarayıcıdan dönen metin önce gösterilir; kendiliğinden açılmaz. */
+    private val qrScanner = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val text = result.data?.getStringExtra(QrScanActivity.EXTRA_TEXT)
+        if (result.resultCode != RESULT_OK || text.isNullOrEmpty()) return@registerForActivityResult
+        QrResultSheet(
+            this, text,
+            onOpen = { url -> openFromQr(url) },
+            onSearch = { q -> openFromQr(UrlUtils.normalizeOrSearch(q, prefs.searchEngine)) },
+            onExternal = { uri -> openExternally(uri) }
+        ).show()
+    }
+
+    fun scanQr() {
+        hideKeyboard()
+        hideSuggestions()
+        qrScanner.launch(Intent(this, QrScanActivity::class.java))
+    }
+
+    /** Başlangıç ekranındaysa aynı sekmede, sayfadaysa yeni sekmede açılır. */
+    private fun openFromQr(url: String) {
+        if (url.isBlank()) return
+        val tab = tabs.current
+        if (tab == null || tab.isHome) {
+            load(url)
+        } else {
+            tabs.newTab(url, incognito = tab.incognito)
+            refreshChromeNow()
+        }
+    }
+
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -843,6 +875,7 @@ class MainActivity : AppCompatActivity(),
         binding.homeView.onShortcutClick = { url -> load(url) }
         binding.homeView.onShortcutLongClick = { entry, pinned -> showShortcutOptions(entry, pinned) }
         binding.homeView.onAddShortcut = { showShortcutEditor(null) }
+        binding.homeView.onQrClick = { scanQr() }
         binding.homeView.onSearchBoxClick = {
             binding.urlBar.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -1166,6 +1199,7 @@ class MainActivity : AppCompatActivity(),
             MenuSheet.Item(ID_BOOKMARKS, R.drawable.ic_bookmark, getString(R.string.bookmarks)),
             MenuSheet.Item(ID_HISTORY, R.drawable.ic_history, getString(R.string.history)),
             MenuSheet.Item(ID_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title)),
+            MenuSheet.Item(ID_QR, R.drawable.ic_qr, getString(R.string.qr_scan)),
             MenuSheet.Item(
                 ID_ZOOM, R.drawable.ic_zoom_in, getString(R.string.zoom),
                 enabled = hasPage && web != null,
@@ -1228,6 +1262,7 @@ class MainActivity : AppCompatActivity(),
                 ID_BOOKMARKS -> openList(ListActivity.MODE_BOOKMARKS)
                 ID_HISTORY -> openList(ListActivity.MODE_HISTORY)
                 ID_DOWNLOADS -> startActivity(Intent(this, DownloadsActivity::class.java))
+                ID_QR -> scanQr()
                 ID_FIND -> showFindDialog()
                 ID_TRANSLATE -> showTranslateSheet()
                 ID_ADD_HOME -> addToHomeScreen()
@@ -2194,6 +2229,7 @@ class MainActivity : AppCompatActivity(),
         const val ID_PRINT = 14
         const val ID_ZOOM = 15
         const val ID_DOWNLOADS = 16
+        const val ID_QR = 17
     }
 
     // ------------------------------------------------------------ site izinleri

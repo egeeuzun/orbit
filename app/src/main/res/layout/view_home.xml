@@ -62,6 +62,17 @@
                     android:layout_weight="1"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/homeQr"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="-8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/qr_scan"
+                    android:padding="9dp"
+                    app:srcCompat="@drawable/ic_qr"
+                    app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
 
             <!-- Shortcuts Grid Section Header -->

@@ -120,6 +120,17 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- QR kod tarayıcı (ZXing, cihazda çözümleme) -->
+        <activity
+            android:name=".ui.QrScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/qr_scan" />
+
+        <!-- ZXing kütüphanesinin kendi tarayıcı ekranı kullanılmıyor. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            tools:node="remove" />
 
         <!-- Orbit indirme yöneticisi -->
         <activity
