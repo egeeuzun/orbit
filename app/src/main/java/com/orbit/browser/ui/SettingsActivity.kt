@@ -72,6 +72,54 @@ class SettingsActivity : AppCompatActivity() {
         }, "home-bg-import").start()
     }
 
+    /** Chrome/Firefox dışa aktarım dosyası: biçim içerikten anlaşılır ([BrowserImport]). */
+    private val importPicker = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val progress = AlertDialog.Builder(this)
+            .setMessage(R.string.import_working)
+            .setCancelable(false)
+            .show()
+        val app = applicationContext
+        val saveHistory = prefs.saveHistory
+        Thread({
+            val result = runCatching {
+                com.orbit.browser.data.BrowserImport.import(app, uri, saveHistory)
+            }
+            runOnUiThread {
+                progress.dismiss()
+                if (isFinishing) return@runOnUiThread
+                val r = result.getOrNull()
+                val message = when {
+                    r == null -> getString(R.string.import_failed)
+                    r.found == 0 -> getString(R.string.import_empty)
+                    else -> buildString {
+                        append(getString(R.string.import_done_msg, r.bookmarks, r.history))
+                        if (r.historySkipped) append("\n\n").append(getString(R.string.import_history_skipped))
+                    }
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.pref_import)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
+            }
+        }, "browser-import").start()
+    }
+
+    private fun chooseImportFile() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_import)
+            .setMessage(R.string.import_help)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.import_choose) { _, _ ->
+                runCatching { importPicker.launch(arrayOf("*/*")) }
+                    .onFailure { toast(getString(R.string.import_failed)) }
+            }
+            .show()
+    }
+
     private fun chooseHomeBackground() {
         if (prefs.homeBackgroundStamp == 0L) {
             homeBackgroundPicker.launch("image/*")
@@ -111,6 +159,7 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.pref_home_background),
             getString(if (prefs.homeBackgroundStamp != 0L) R.string.home_background_custom else R.string.home_background_none)
         ) { chooseHomeBackground() }
+        action(getString(R.string.pref_import), getString(R.string.pref_import_sum)) { chooseImportFile() }
         switch(
             getString(R.string.pref_restore_tabs),
             getString(R.string.pref_restore_tabs_sum),

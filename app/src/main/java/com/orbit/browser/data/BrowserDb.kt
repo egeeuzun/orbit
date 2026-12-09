@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import com.orbit.browser.util.UrlUtils
 import java.util.concurrent.Executors
 
 /**
@@ -211,6 +212,10 @@ class BrowserDb private constructor(context: Context) :
         return out
     }
 
+    fun removeHistory(url: String) {
+        io.execute { writableDatabase.delete("history", "url = ?", arrayOf(url)) }
+    }
+
     fun clearHistory() {
         io.execute { writableDatabase.delete("history", null, null) }
     }
@@ -248,6 +253,75 @@ class BrowserDb private constructor(context: Context) :
             while (c.moveToNext()) out.add(Entry(c.getString(0), c.getString(1).orEmpty()))
         }
         return out
+    }
+
+    // ------------------------------------------------------------------- aktarım
+
+    /**
+     * Dışarıdan gelen yer imleri; var olanlar korunur (başlığı ezilmez).
+     * Eklenen yeni yer imi sayısını döndürür. Arka plan iş parçacığında.
+     */
+    fun importBookmarks(items: List<BrowserImport.Item>): Int {
+        if (items.isEmpty()) return 0
+        var added = 0
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (it in items) {
+                val id = db.insertWithOnConflict(
+                    "bookmarks", null,
+                    ContentValues().apply {
+                        put("url", it.url)
+                        put("title", it.title.ifEmpty { UrlUtils.host(it.url) })
+                        put("created", it.time)
+                    },
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
+                if (id != -1L) added++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return added
+    }
+
+    /**
+     * Dışarıdan gelen geçmiş; aynı adres varsa ziyaret sayısı ve son ziyaret
+     * büyük olanla birleşir. İşlenen girdi sayısını döndürür.
+     */
+    fun importHistory(items: List<BrowserImport.Item>): Int {
+        if (items.isEmpty()) return 0
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val update = db.compileStatement(
+                "UPDATE history SET visits = MAX(visits, ?), last_visit = MAX(last_visit, ?), " +
+                    "title = CASE WHEN title IS NULL OR title = '' THEN ? ELSE title END WHERE url = ?"
+            )
+            val insert = db.compileStatement(
+                "INSERT OR IGNORE INTO history (url, title, visits, last_visit) VALUES (?, ?, ?, ?)"
+            )
+            for (it in items) {
+                update.bindLong(1, it.visits.toLong())
+                update.bindLong(2, it.time)
+                update.bindString(3, it.title)
+                update.bindString(4, it.url)
+                if (update.executeUpdateDelete() == 0) {
+                    insert.bindString(1, it.url)
+                    insert.bindString(2, it.title)
+                    insert.bindLong(3, it.visits.toLong())
+                    insert.bindLong(4, it.time)
+                    insert.executeInsert()
+                }
+            }
+            update.close()
+            insert.close()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return items.size
     }
 
     data class Entry(val url: String, val title: String)

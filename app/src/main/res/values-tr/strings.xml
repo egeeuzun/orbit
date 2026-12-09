@@ -89,6 +89,15 @@
     <string name="home_background_pick">Fotoğraf seç</string>
     <string name="home_background_remove">Fotoğrafı kaldır</string>
     <string name="home_background_failed">Bu görsel kullanılamadı</string>
+    <string name="pref_import">Yer imlerini ve geçmişi içe aktar</string>
+    <string name="pref_import_sum">Chrome, Brave, Edge, diğer Chromium tabanlılar ya da Firefox\'tan</string>
+    <string name="import_help">Android\'deki tarayıcılar verilerini başka uygulamalara açmaz. Bilgisayardaki tarayıcıdan dışa aktarın (eşitleme açıksa telefondaki yer imleri de oradadır) ve dosyayı bu cihaza kopyalayın.\n\n<b>Chrome, Brave, Edge ve diğer Chromium tabanlılar:</b> Yer işareti yöneticisi → ⋮ → Yer işaretlerini dışa aktar (.html). Geçmiş için tarayıcının profil klasöründeki \"History\" dosyasını seçin (yalnızca Chrome: Google Takeout\'tan History.json da olur).\n\n<b>Firefox:</b> Yer imleri → Yer imlerini yönet → İçe aktar ve yedekle → Yer imlerini HTML olarak dışa aktar. Yer imleri ve geçmiş birlikte için Firefox profil klasöründeki places.sqlite\'ı seçin.\n\nHistory ya da places.sqlite dosyasını kopyalamadan önce bilgisayardaki tarayıcıyı kapatın.</string>
+    <string name="import_choose">Dosya seç</string>
+    <string name="import_working">İçe aktarılıyor…</string>
+    <string name="import_done_msg">Eklenen yer imi: %1$d\nGeçmiş girdisi: %2$d</string>
+    <string name="import_history_skipped">Geçmiş kaydetme kapalı olduğu için dosyadaki geçmiş aktarılmadı.</string>
+    <string name="import_empty">Bu dosyada yer imi ya da geçmiş bulunamadı.</string>
+    <string name="import_failed">Bu dosya okunamadı. Yer imi HTML dosyası, Chromium Bookmarks/History, History.json ya da places.sqlite seçin.</string>
     <string name="pref_adblock">Reklam ve izleyici engelleme</string>
     <string name="pref_adblock_sum">Brave adblock motoru, uBlock Origin filtre listeleri</string>
     <string name="pref_cosmetic">Kozmetik filtreleme</string>
@@ -245,6 +254,7 @@
     <string name="empty_bookmarks">Yer imi yok</string>
     <string name="bookmark_added">Yer imi eklendi</string>
     <string name="bookmark_removed">Yer imi kaldırıldı</string>
+    <string name="entry_delete">Sil</string>
     <string name="data_cleared">Tarama verileri temizlendi</string>
     <string name="download_started">İndirme başladı</string>
     <string name="incognito_tab">Gizli sekme</string>

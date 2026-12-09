@@ -93,6 +93,15 @@
     <string name="home_background_pick">Choose a photo</string>
     <string name="home_background_remove">Remove photo</string>
     <string name="home_background_failed">Couldn\'t use this image</string>
+    <string name="pref_import">Import bookmarks and history</string>
+    <string name="pref_import_sum">From Chrome, Brave, Edge, other Chromium-based browsers or Firefox</string>
+    <string name="import_help">Browsers on Android don\'t let other apps read their data. Export it from the browser on a computer (with sync on, your phone\'s bookmarks are there too) and copy the file to this device.\n\n<b>Chrome, Brave, Edge and other Chromium-based browsers:</b> Bookmark manager → ⋮ → Export bookmarks (.html). For history, use the \"History\" file in the browser\'s profile folder (Chrome only: or History.json from Google Takeout).\n\n<b>Firefox:</b> Bookmarks → Manage bookmarks → Import and Backup → Export Bookmarks to HTML. For bookmarks and history together, use places.sqlite in the Firefox profile folder.\n\nClose the browser on the computer before copying the History or places.sqlite file.</string>
+    <string name="import_choose">Choose file</string>
+    <string name="import_working">Importing…</string>
+    <string name="import_done_msg">Bookmarks added: %1$d\nHistory entries: %2$d</string>
+    <string name="import_history_skipped">History saving is turned off, so the history in this file was not imported.</string>
+    <string name="import_empty">No bookmarks or history found in this file.</string>
+    <string name="import_failed">This file couldn\'t be read. Choose a bookmarks HTML file, a Chromium Bookmarks/History file, History.json or places.sqlite.</string>
     <string name="pref_adblock">Ad &amp; tracker blocking</string>
     <string name="pref_adblock_sum">Brave adblock engine, uBlock Origin filter lists</string>
     <string name="pref_cosmetic">Cosmetic filtering</string>
@@ -265,6 +274,7 @@
     <string name="empty_bookmarks">No bookmarks</string>
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
+    <string name="entry_delete">Delete</string>
     <string name="data_cleared">Browsing data cleared</string>
     <string name="download_started">Download started</string>
     <string name="incognito_tab">Private tab: no history or cache saved</string>

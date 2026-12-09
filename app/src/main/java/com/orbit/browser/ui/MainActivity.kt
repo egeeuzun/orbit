@@ -649,11 +649,11 @@ class MainActivity : AppCompatActivity(),
     private var isProgrammaticTextChange = false
 
     private fun setupUrlBar() {
-        suggestions = EntryAdapter { entry ->
+        suggestions = EntryAdapter(onClick = { entry ->
             load(entry.url)
             hideKeyboard()
             hideSuggestions()
-        }
+        })
         binding.suggestions.layoutManager = LinearLayoutManager(this)
         binding.suggestions.adapter = suggestions
 

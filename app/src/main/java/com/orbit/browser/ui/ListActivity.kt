@@ -13,7 +13,11 @@ import com.orbit.browser.R
 import com.orbit.browser.data.BrowserDb
 import com.orbit.browser.databinding.ActivityListBinding
 
-/** Geçmiş ve yer imleri; seçilen adres çağıran ekrana sonuç olarak döner. */
+/**
+ * Geçmiş ve yer imleri; seçilen adres çağıran ekrana sonuç olarak döner.
+ * Uzun basış tek girdiyi siler (aktarılan yüzlerce yer iminden istenmeyenler
+ * için; eskiden yer imi yalnızca sayfası açılıp yıldızla kaldırılabiliyordu).
+ */
 class ListActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityListBinding
@@ -38,10 +42,13 @@ class ListActivity : AppCompatActivity() {
         }
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        adapter = EntryAdapter { entry ->
-            setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, entry.url))
-            finish()
-        }
+        adapter = EntryAdapter(
+            onClick = { entry ->
+                setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, entry.url))
+                finish()
+            },
+            onLongClick = { entry -> confirmDelete(entry) }
+        )
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
@@ -55,6 +62,16 @@ class ListActivity : AppCompatActivity() {
             if (mode == MODE_BOOKMARKS) R.string.empty_bookmarks else R.string.empty_history
         )
         binding.emptyView.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun confirmDelete(entry: BrowserDb.Entry) {
+        AlertDialog.Builder(this)
+            .setTitle(com.orbit.browser.util.UrlUtils.titleOrHost(entry.title, entry.url))
+            .setItems(arrayOf(getString(R.string.entry_delete))) { _, _ ->
+                if (mode == MODE_BOOKMARKS) db.removeBookmark(entry.url) else db.removeHistory(entry.url)
+                binding.list.postDelayed({ if (!isFinishing) reload() }, 150)
+            }
+            .show()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
