@@ -10,12 +10,12 @@ Designed to run smoothly on devices with 1 GB RAM and fully compatible with newe
 
 | Start page | Menu | Shield | Translate |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/start-page.png" width="200" alt="Start page with the Most Visited shortcut grid, dark theme"> | <img src="docs/screenshots/menu.png" width="200" alt="Browser menu with back, forward, bookmark and reload buttons above the menu items"> | <img src="docs/screenshots/shield.png" width="200" alt="Shield sheet on developer.mozilla.org with blocking level and network requests"> | <img src="docs/screenshots/translate.png" width="200" alt="Translate sheet on en.wikipedia.org"> |
+| <img src="docs/screenshots/start-page-2.8.png" width="200" alt="Start page with the Most Visited shortcut grid, dark theme"> | <img src="docs/screenshots/menu-2.8.png" width="200" alt="Browser menu with back, forward, bookmark and reload buttons above the menu items"> | <img src="docs/screenshots/shield-2.8.png" width="200" alt="Shield sheet on developer.mozilla.org with blocking level and network requests"> | <img src="docs/screenshots/translate-2.8.png" width="200" alt="Translate sheet on en.wikipedia.org"> |
 | Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far; the QR button scans a code. | Back, forward, bookmark and reload on top; zoom, find in page, downloads, QR scanner and page source below. | Per-site protection toggle, Standard or Strict blocking level, counts for the page and the install, and the network requests panel, served by the Brave `adblock-rust` engine. | Source language is auto-detected and the target language is yours to pick; the page keeps its layout and links. |
 
 ### Tablet
 
-<img src="docs/screenshots/tablet.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape, dark theme: tab strip with the menu button, toolbar with back, forward, reload and home, developer.android.com open">
+<img src="docs/screenshots/tablet-2.8.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape, dark theme: tab strip with the menu button, toolbar with back, forward, reload and home, developer.android.com open">
 
 Galaxy Tab Pro 8.4 (SM-T320), landscape, dark theme. Tablets get a tab strip above the
 address bar with the **+** button right after the last tab and the ⋮ menu at the end, and a
