@@ -300,11 +300,12 @@ class MainActivity : AppCompatActivity(),
         val restoredFromState = savedInstanceState != null && restoreInstanceTabs(savedInstanceState)
         if (!restoredFromState) {
             // Durum paketi yok (başlatıcı simgesi, görev sistemce silinmiş,
-            // dış bağlantı). Önceki oturum kullanıcı çıkmadan bittiyse süreç
-            // öldürülmüştür: ayar ne olursa olsun sekmeler diskteki son
-            // oturumdan gelir. Ayar yalnızca bilerek çıkıştan sonrasını yönetir.
+            // dış bağlantı). Sekmeler yalnızca "Sekmeleri geri yükle" açıksa
+            // diskteki son oturumdan gelir; kapalıyken süreç öldürülmüş olsa
+            // bile geri gelmez.
             val initialUrl = startUrl(intent)
-            val restore = !prefs.cleanExit || prefs.restoreTabs
+            val restore = prefs.restoreTabs
+            if (!restore) prefs.savedSession = ""
             val restored = restore && tabs.restoreSession(selectRestored = initialUrl == null)
             if (initialUrl != null) {
                 // Eski sekmelerin yanında yeni sekmede açılır.
@@ -313,8 +314,6 @@ class MainActivity : AppCompatActivity(),
                 tabs.newTab(prefs.homePage)
             }
         }
-        // Bu oturum bilerek çıkışla kapanana dek "temiz değil" sayılır.
-        prefs.cleanExit = false
         refreshChrome()
         warmUpWebView()
         MediaPlaybackTracker.setListener(mediaStateListener)
@@ -534,11 +533,9 @@ class MainActivity : AppCompatActivity(),
         adblock.removeListener(engineListener)
         if (prefs.clearOnExit && isFinishing) BrowsingData.clear(this)
         // Kullanıcı tarayıcıdan çıktı ve geri yükleme kapalı: diskteki son
-        // oturum artık okunmayacak, adresler orada kalmasın. (recreate ve
-        // süreç ölümünde isFinishing false olur / onDestroy hiç çağrılmaz.)
-        if (isFinishing && !isChangingConfigurations) {
-            prefs.cleanExit = true
-            if (!prefs.restoreTabs) prefs.savedSession = ""
+        // oturum artık okunmayacak, adresler orada kalmasın.
+        if (isFinishing && !isChangingConfigurations && !prefs.restoreTabs) {
+            prefs.savedSession = ""
         }
         tabs.closeAll()
         super.onDestroy()

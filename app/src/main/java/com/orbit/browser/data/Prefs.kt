@@ -497,11 +497,11 @@ class Prefs(context: Context) {
     private fun String.clean() = replace('\n', ' ').replace('\t', ' ').trim()
 
     /**
-     * Yalnızca *soğuk açılışta* (kullanıcı tarayıcıdan çıkıp yeniden açtı)
-     * son oturumun geri yüklenip yüklenmeyeceği. recreate() ve sistemin
-     * süreci öldürmesi bu ayardan bağımsızdır: sekmeler orada her zaman
-     * `onSaveInstanceState` ile, paket yoksa (başlatıcıdan açılış) diskteki
-     * son oturumdan geri gelir (bkz. [cleanExit], MainActivity).
+     * Açılışta son oturumun geri yüklenip yüklenmeyeceği. recreate() ve
+     * sistemin süreci öldürmesinde sekmeler `onSaveInstanceState` ile geri
+     * gelir (bu ayardan bağımsız); bu ayar, durum paketi olmayan açılışlarda
+     * (başlatıcı simgesi, dış bağlantı, süreç öldükten sonra) diskteki son
+     * oturumun kullanılıp kullanılmayacağını belirler.
      */
     var restoreTabs: Boolean
         get() = sp.getBoolean(KEY_RESTORE_TABS, false)
@@ -512,17 +512,6 @@ class Prefs(context: Context) {
         // который не попадает в облачный бэкап и перенос (см. backup_rules).
         get() = spSession.getString(KEY_SAVED_SESSION, "")!!
         set(v) = spSession.edit { putString(KEY_SAVED_SESSION, v) }
-
-    /**
-     * Son oturum kullanıcının bilerek çıkışıyla mı bitti (geri tuşu/Çıkış →
-     * `onDestroy` + `isFinishing`)? Oturum başlarken false yapılır; süreç
-     * sistemce öldürülürse true'ya hiç dönmez. Soğuk açılışta false ise
-     * sekmeler [restoreTabs]'tan bağımsız geri yüklenir. Varsayılan true:
-     * bu bayraktan önceki sürümlerden gelende eski davranış korunur.
-     */
-    var cleanExit: Boolean
-        get() = spSession.getBoolean(KEY_CLEAN_EXIT, true)
-        set(v) = spSession.edit { putBoolean(KEY_CLEAN_EXIT, v) }
 
     /**
      * İstek başına okunan ayarların bellek içi kopyası.
@@ -705,7 +694,6 @@ class Prefs(context: Context) {
         const val FEATURE_LIB = "lib"
         private const val KEY_RESTORE_TABS = "restore_tabs"
         private const val KEY_SAVED_SESSION = "saved_session"
-        private const val KEY_CLEAN_EXIT = "clean_exit"
         private const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         private const val KEY_HIDDEN_SHORTCUTS = "hidden_shortcuts"
 
