@@ -246,7 +246,7 @@ class MediaKeepAliveService : Service() {
                 if (isPlaying) subtitle.ifBlank { getString(R.string.media_keepalive_text) }
                 else getString(R.string.media_keepalive_paused)
             )
-            .setSmallIcon(R.drawable.ic_orbit_logo)
+            .setSmallIcon(R.drawable.ic_stat_orbit)
             .setContentIntent(openApp)
             .setDeleteIntent(servicePi(3, ACTION_STOP))
             .addAction(toggle)

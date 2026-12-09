@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bildirim (status bar) küçük ikonu: Android yalnızca alfa kanalını kullanır,
+     bu yüzden ic_orbit_logo'daki dolu oval arka plan yuvarlak bir leke olarak
+     görünüyordu. Burada yalnızca logonun silüeti var (halka + gövde + yörünge),
+     tek renk ve küçük boyutta seçilebilsin diye çizgiler kalınlaştırıldı. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="60" android:viewportHeight="60"
+    android:tint="#FFFFFFFF">
+  <group android:translateX="-24" android:translateY="-24">
+    <!-- Yörünge halkası -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M30,54a24,24 0 1,0 48,0a24,24 0 1,0 -48,0z"/>
+    <!-- Gövde -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M43,54a11,11 0 1,0 22,0a11,11 0 1,0 -22,0z"/>
+    <!-- Eğik yörünge -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M28,54c0,-8 11.6,-14 26,-14s26,6 26,14 -11.6,14 -26,14 -26,-6 -26,-14z"/>
+  </group>
+</vector>
