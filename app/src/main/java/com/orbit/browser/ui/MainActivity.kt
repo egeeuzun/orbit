@@ -776,6 +776,7 @@ class MainActivity : AppCompatActivity(),
             }
         )
         binding.navMenu.setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+        tabStrip?.trailing = binding.navMenu
         // Yenile geri/ilerinin hemen yanına.
         val bar = binding.bottomBar
         bar.removeView(binding.reloadButton)

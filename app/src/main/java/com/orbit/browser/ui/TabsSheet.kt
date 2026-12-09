@@ -12,7 +12,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.orbit.browser.R
+import com.orbit.browser.browser.FaviconStore
 import com.orbit.browser.browser.Tab
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import androidx.core.widget.ImageViewCompat
+import com.google.android.material.color.MaterialColors
 import com.orbit.browser.databinding.ItemTabBinding
 import com.orbit.browser.util.UrlUtils
 
@@ -155,7 +160,9 @@ class TabsSheet(
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val tab = items[position]
-            val prefix = if (tab.incognito) "🕶 " else ""
+            // Gizli sekme artık ikonuyla belli; başlıktaki emoji gereksiz.
+            val prefix = ""
+            bindIcon(holder, tab)
             // Başlangıç sekmesinin iç adresi (orbit://home) kullanıcıya gösterilmez.
             val ctx = holder.itemView.context
             holder.binding.tabTitle.text = prefix + if (tab.isHome) {
@@ -179,7 +186,47 @@ class TabsSheet(
         }
 
         override fun getItemCount() = items.size
+
+        /** Sekme şeridiyle aynı kaynaklar: canlı sayfanın ikonu, sonra [FaviconStore]. */
+        private fun bindIcon(holder: Holder, tab: Tab) {
+            val icon = holder.binding.tabIcon
+            val ctx = icon.context
+            val host = UrlUtils.host(tab.displayUrl())
+            holder.iconHost = host
+            fun placeholder(res: Int) {
+                ImageViewCompat.setImageTintList(
+                    icon, ColorStateList.valueOf(
+                        MaterialColors.getColor(icon, com.google.android.material.R.attr.colorOnSurfaceVariant)
+                    )
+                )
+                icon.setImageResource(res)
+            }
+            fun favicon(b: Bitmap) {
+                ImageViewCompat.setImageTintList(icon, null)
+                icon.setImageBitmap(b)
+            }
+            when {
+                tab.incognito -> placeholder(R.drawable.ic_incognito)
+                tab.isHome -> placeholder(R.drawable.ic_home)
+                host.isEmpty() -> placeholder(R.drawable.ic_globe)
+                else -> {
+                    val live = tab.webView?.favicon ?: FaviconStore.cached(host)
+                    if (live != null) {
+                        favicon(live)
+                    } else {
+                        placeholder(R.drawable.ic_globe)
+                        val px = (24 * ctx.resources.displayMetrics.density).toInt()
+                        FaviconStore.iconAsync(ctx, host, px) { bitmap ->
+                            // Görünüm bu arada başka sekmeye bağlandıysa atılır.
+                            if (bitmap != null && holder.iconHost == host) favicon(bitmap)
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    private class Holder(val binding: ItemTabBinding) : RecyclerView.ViewHolder(binding.root)
+    private class Holder(val binding: ItemTabBinding) : RecyclerView.ViewHolder(binding.root) {
+        var iconHost: String = ""
+    }
 }

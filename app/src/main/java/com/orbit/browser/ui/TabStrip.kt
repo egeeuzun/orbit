@@ -54,6 +54,9 @@ class TabStrip(
         it.resourceId
     }
 
+    /** Şeridin sağ ucundaki ek düğme (tablette ⋮); sekmeler ona da yer bırakır. */
+    var trailing: View? = null
+
     private val adapter = Adapter()
     private val layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
 
@@ -150,8 +153,13 @@ class TabStrip(
         val buttonLp = newButton.layoutParams as? ViewGroup.MarginLayoutParams
         val buttonSpace = newButton.width.takeIf { it > 0 }
             ?: newButton.layoutParams.width.coerceAtLeast(0)
+        val trailingSpace = trailing?.takeIf { it.visibility != View.GONE }?.let { v ->
+            val tlp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            (v.width.takeIf { it > 0 } ?: v.layoutParams.width.coerceAtLeast(0)) +
+                (tlp?.marginStart ?: 0) + (tlp?.marginEnd ?: 0)
+        } ?: 0
         val available = strip.width - strip.paddingStart - strip.paddingEnd - buttonSpace -
-            (buttonLp?.marginStart ?: 0) - (buttonLp?.marginEnd ?: 0)
+            (buttonLp?.marginStart ?: 0) - (buttonLp?.marginEnd ?: 0) - trailingSpace
         itemWidth = if (available <= 0 || items.isEmpty()) {
             maxWidth
         } else {
