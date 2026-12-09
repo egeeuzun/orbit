@@ -31,7 +31,8 @@ class TabsSheet(
     private val current: () -> Tab?,
     private val onSelect: (Tab) -> Unit,
     private val onClose: (Tab) -> Unit,
-    private val onNew: (incognito: Boolean) -> Unit
+    private val onNew: (incognito: Boolean) -> Unit,
+    private val onCloseAll: () -> Unit
 ) {
 
     fun show() {
@@ -57,10 +58,45 @@ class TabsSheet(
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(com.google.android.material.color.MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, 0))
-            setPadding((20 * density).toInt(), 0, (20 * density).toInt(), (10 * density).toInt())
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setPadding((20 * density).toInt(), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        root.addView(header)
+        // "Tüm sekmeleri kapat" bilerek gömülü: başlıktaki ⋮ menüsünde durur ve
+        // onay ister. Alttaki "Yeni sekme" düğmelerinin ya da satırlardaki ✕'lerin
+        // yanına konsaydı yanlışlıkla basılıp bütün oturum gidebilirdi.
+        val more = android.widget.ImageButton(context).apply {
+            setImageResource(R.drawable.ic_more)
+            ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(
+                MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, 0)))
+            val outValue = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
+            setBackgroundResource(outValue.resourceId)
+            contentDescription = context.getString(R.string.menu)
+            val pad = (9 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()).apply {
+                marginEnd = (12 * density).toInt()
+            }
+            setOnClickListener { anchor ->
+                androidx.appcompat.widget.PopupMenu(context, anchor).apply {
+                    menu.add(R.string.close_all_tabs)
+                    setOnMenuItemClickListener {
+                        confirmCloseAll(dialog)
+                        true
+                    }
+                }.show()
+            }
+        }
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (4 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(header)
+            addView(more)
+        }
+        root.addView(headerRow)
 
         val list = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
@@ -129,6 +165,19 @@ class TabsSheet(
         dialog.behavior.skipCollapsed = true
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         dialog.show()
+    }
+
+    private fun confirmCloseAll(sheet: BottomSheetDialog) {
+        val count = tabs().size
+        androidx.appcompat.app.AlertDialog.Builder(context)
+            .setTitle(R.string.close_all_tabs)
+            .setMessage(context.resources.getQuantityString(R.plurals.close_all_tabs_confirm, count, count))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.close_all_tabs_action) { _, _ ->
+                onCloseAll()
+                sheet.dismiss()
+            }
+            .show()
     }
 
     private fun actionButton(context: Context, textRes: Int, isIncognito: Boolean, onClick: () -> Unit): View {

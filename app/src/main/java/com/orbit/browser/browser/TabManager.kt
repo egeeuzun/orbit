@@ -172,6 +172,18 @@ class TabManager(
         if (lastIncognito) IncognitoProfiles.endSession(context, cacheCleared)
     }
 
+    /**
+     * Kullanıcının "Tüm sekmeleri kapat" komutu: yerine tek bir başlangıç
+     * sekmesi açılır. Yeni sekme önce seçilir, sonra eskiler kapatılır —
+     * böylece [close] aradaki sekmelerin hiçbirini seçip uyandırmaz (uyuyan
+     * sekmeler boşuna yüklenmez) ve gizli oturum verisi her zamanki gibi silinir.
+     */
+    fun closeAllToHome() {
+        val old = ArrayList(_tabs)
+        newTab(prefs.homePage, false)
+        for (t in old) close(t)
+    }
+
     fun closeAll() {
         snapshots.clear()
         val hadIncognito = _tabs.any { it.incognito }

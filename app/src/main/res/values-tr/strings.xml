@@ -16,6 +16,11 @@
     <string name="new_incognito_tab">Yeni gizli sekme</string>
     <string name="close_tab">Sekmeyi kapat</string>
     <string name="close_all_tabs">Tüm sekmeleri kapat</string>
+    <string name="close_all_tabs_action">Hepsini kapat</string>
+    <plurals name="close_all_tabs_confirm">
+        <item quantity="one">%1$d sekme kapatılsın mı?</item>
+        <item quantity="other">%1$d sekmenin hepsi kapatılsın mı?</item>
+    </plurals>
     <string name="bookmarks">Yer imleri</string>
     <string name="add_bookmark">Yer imi ekle</string>
     <string name="remove_bookmark">Yer imini kaldır</string>

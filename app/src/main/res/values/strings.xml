@@ -16,6 +16,11 @@
     <string name="new_incognito_tab">Private tab</string>
     <string name="close_tab">Close tab</string>
     <string name="close_all_tabs">Close all tabs</string>
+    <string name="close_all_tabs_action">Close all</string>
+    <plurals name="close_all_tabs_confirm">
+        <item quantity="one">Close %1$d tab?</item>
+        <item quantity="other">Close all %1$d tabs?</item>
+    </plurals>
     <string name="bookmarks">Bookmarks</string>
     <string name="add_bookmark">Add bookmark</string>
     <string name="remove_bookmark">Remove bookmark</string>

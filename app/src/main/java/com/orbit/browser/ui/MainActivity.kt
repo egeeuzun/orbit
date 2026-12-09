@@ -1680,6 +1680,12 @@ class MainActivity : AppCompatActivity(),
                 hideSuggestions()
                 tabs.newTab(Prefs.HOME_URL, incognito)
                 refreshChromeNow()
+            },
+            onCloseAll = {
+                hideKeyboard()
+                hideSuggestions()
+                tabs.closeAllToHome()
+                refreshChromeNow()
             }
         ).show()
     }
