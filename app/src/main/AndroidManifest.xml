@@ -132,6 +132,13 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             tools:node="remove" />
 
+        <!-- Ayarlar → Site verileri -->
+        <activity
+            android:name=".ui.SiteDataActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/pref_site_data" />
+
         <!-- Sayfa kaynağını görüntüle -->
         <activity
             android:name=".ui.SourceActivity"

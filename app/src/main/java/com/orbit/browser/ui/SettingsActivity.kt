@@ -167,6 +167,9 @@ class SettingsActivity : AppCompatActivity() {
         switch(getString(R.string.pref_clear_exit), null, prefs.clearOnExit) {
             prefs.clearOnExit = it
         }
+        action(getString(R.string.pref_site_data), getString(R.string.pref_site_data_sum)) {
+            startActivity(android.content.Intent(this, SiteDataActivity::class.java))
+        }
         action(getString(R.string.pref_clear_now), null) {
             BrowsingData.clear(this)
             toast(getString(R.string.data_cleared))

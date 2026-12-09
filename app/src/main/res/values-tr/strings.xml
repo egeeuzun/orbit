@@ -110,6 +110,25 @@
     <string name="pref_history">Geçmişi kaydet</string>
     <string name="pref_clear_exit">Çıkışta verileri temizle</string>
     <string name="pref_clear_now">Tarama verilerini temizle</string>
+    <string name="pref_site_data">Site verileri</string>
+    <string name="pref_site_data_sum">Hangi sitenin çerez ve veri tuttuğunu görün</string>
+    <string name="site_data_loading">Yükleniyor…</string>
+    <string name="site_data_empty">Çerez ya da veri tutan site yok.</string>
+    <plurals name="site_data_summary">
+        <item quantity="one">%1$d site · %2$s depolama</item>
+        <item quantity="other">%1$d site · %2$s depolama</item>
+    </plurals>
+    <plurals name="site_data_cookie_count">
+        <item quantity="one">%d çerez</item>
+        <item quantity="other">%d çerez</item>
+    </plurals>
+    <string name="site_data_storage">%1$s depolama</string>
+    <string name="site_data_storage_small">az miktarda depolama</string>
+    <string name="site_data_idb">Veritabanı (IndexedDB): %1$s</string>
+    <string name="site_data_cache">Çevrimdışı önbellek: %1$s</string>
+    <string name="site_data_view_cookies">Çerezleri görüntüle</string>
+    <string name="site_data_clear_all_for_site">Site verilerini sil</string>
+    <string name="site_data_clear_message_list">Bu sitedeki oturumunuz kapanır ve kayıtlı verileri silinir.</string>
     <string name="pref_live_tabs">Bellekte tutulacak sekme</string>
     <string name="pref_live_tabs_auto">Otomatik (%1$d)</string>
     <string name="pref_live_tabs_auto_sum">Otomatik: %2$s RAM için %1$d sekme; diğer sekmeler uyutulur</string>

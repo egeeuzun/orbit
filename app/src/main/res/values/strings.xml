@@ -114,6 +114,25 @@
     <string name="pref_history">Save browsing history</string>
     <string name="pref_clear_exit">Clear data on exit</string>
     <string name="pref_clear_now">Clear browsing data</string>
+    <string name="pref_site_data">Site data</string>
+    <string name="pref_site_data_sum">See which sites store cookies and data</string>
+    <string name="site_data_loading">Loading…</string>
+    <string name="site_data_empty">No site is storing cookies or data.</string>
+    <plurals name="site_data_summary">
+        <item quantity="one">%1$d site · %2$s storage</item>
+        <item quantity="other">%1$d sites · %2$s storage</item>
+    </plurals>
+    <plurals name="site_data_cookie_count">
+        <item quantity="one">%d cookie</item>
+        <item quantity="other">%d cookies</item>
+    </plurals>
+    <string name="site_data_storage">%1$s storage</string>
+    <string name="site_data_storage_small">small amount of storage</string>
+    <string name="site_data_idb">Database (IndexedDB): %1$s</string>
+    <string name="site_data_cache">Offline cache: %1$s</string>
+    <string name="site_data_view_cookies">View cookies</string>
+    <string name="site_data_clear_all_for_site">Clear site data</string>
+    <string name="site_data_clear_message_list">You will be signed out of this site and its saved data will be deleted.</string>
     <string name="pref_live_tabs">Live tabs in memory</string>
     <string name="pref_live_tabs_auto">Automatic (%1$d)</string>
     <string name="pref_live_tabs_auto_sum">Automatic: %1$d tabs for %2$s RAM; other tabs are suspended</string>
