@@ -256,6 +256,8 @@
     <string name="bookmark_removed">Yer imi kaldırıldı</string>
     <string name="entry_delete">Sil</string>
     <string name="data_cleared">Tarama verileri temizlendi</string>
+    <string name="clear_data_title">Tarama verileri temizlensin mi?</string>
+    <string name="clear_data_message">Çerezler, site verileri, önbellek ve geçmiş silinecek. Tüm sitelerden çıkış yapılacak.</string>
     <string name="download_started">İndirme başladı</string>
     <string name="incognito_tab">Gizli sekme</string>
     <string name="incognito_cookies_note">Not: Bu cihazın WebView sürümü ayrı gizli profili desteklemiyor; çerezler ve oturumlar normal sekmelerle ortak</string>

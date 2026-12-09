@@ -220,8 +220,15 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, SiteDataActivity::class.java))
         }
         action(getString(R.string.pref_clear_now), null) {
-            BrowsingData.clear(this)
-            toast(getString(R.string.data_cleared))
+            AlertDialog.Builder(this)
+                .setTitle(R.string.clear_data_title)
+                .setMessage(R.string.clear_data_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.clear) { _, _ ->
+                    BrowsingData.clear(this)
+                    toast(getString(R.string.data_cleared))
+                }
+                .show()
         }
 
         header(R.string.settings_downloads)

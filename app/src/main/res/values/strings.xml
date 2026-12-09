@@ -276,6 +276,8 @@
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="entry_delete">Delete</string>
     <string name="data_cleared">Browsing data cleared</string>
+    <string name="clear_data_title">Clear browsing data?</string>
+    <string name="clear_data_message">Cookies, site data, cache and history will be deleted. You will be signed out of all sites.</string>
     <string name="download_started">Download started</string>
     <string name="incognito_tab">Private tab: no history or cache saved</string>
     <string name="incognito_cookies_note">Note: this device\'s WebView can\'t isolate private tabs; cookies and logins are shared with regular tabs</string>
