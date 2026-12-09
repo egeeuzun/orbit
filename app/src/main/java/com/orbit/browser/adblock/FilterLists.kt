@@ -79,8 +79,16 @@ object FilterLists {
             "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", false
         ),
         FilterList(
+            // annoyances.txt 2024'ten beri yalnızca bu dosyayı `!#include` eden
+            // boş bir kabuk; doğrudan içerik dosyası indirilir.
             "ubo-annoyances", "uBlock Origin — rahatsız edici öğeler",
-            "https://ublockorigin.github.io/uAssets/filters/annoyances.txt", false
+            "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt", false
+        ),
+        // uBO rahatsız edici öğeleri ikiye böldü; çerez uyarıları bu ayrı
+        // dosyada (uBO'nun "uBlock filters – Cookie Notices" listesi).
+        FilterList(
+            "ubo-annoyances-cookies", "uBlock Origin — çerez uyarıları",
+            "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt", false
         ),
         FilterList(
             "fanboy-social", "Fanboy — sosyal medya butonları",
@@ -92,63 +100,61 @@ object FilterLists {
         ),
 
         // --------------------- Yerel/dile özgü listeler (öntanımlı açık: TR/RU) ---
+        // Adlar listenin kendi dilinde yazılır (uBO'daki gibi): kullanıcı kendi
+        // dilini arayüz dilinden bağımsız olarak tanısın.
         FilterList(
-            "adguard-turkish", "AdGuard — Türkçe filtreler",
+            "adguard-turkish", "AdGuard — Türkçe",
             "https://filters.adtidy.org/extension/ublock/filters/13.txt", true
         ),
         FilterList(
-            "adguard-russian", "AdGuard — Rusça filtreler",
+            "adguard-russian", "AdGuard — Русский",
             "https://filters.adtidy.org/extension/ublock/filters/1.txt", true
         ),
         FilterList(
-            "ruadlist", "RU AdList (EasyList Rusya)",
+            "ruadlist", "RU AdList — Русский, Українська, Oʻzbek, Қазақ",
             "https://easylist-downloads.adblockplus.org/advblock.txt", true
         ),
         FilterList(
-            "adguard-german", "AdGuard — Almanca filtreler",
+            "adguard-german", "AdGuard — Deutsch",
             "https://filters.adtidy.org/extension/ublock/filters/6.txt", false
         ),
         FilterList(
-            "adguard-french", "AdGuard — Fransızca filtreler",
+            "adguard-french", "AdGuard — Français",
             "https://filters.adtidy.org/extension/ublock/filters/16.txt", false
         ),
         FilterList(
-            "adguard-spanish-portuguese", "AdGuard — İspanyolca/Portekizce",
+            "adguard-spanish-portuguese", "AdGuard — Español / Português",
             "https://filters.adtidy.org/extension/ublock/filters/9.txt", false
         ),
         FilterList(
-            "adguard-japanese", "AdGuard — Japonca filtreler",
+            "adguard-japanese", "AdGuard — 日本語",
             "https://filters.adtidy.org/extension/ublock/filters/7.txt", false
         ),
         FilterList(
-            "adguard-dutch", "AdGuard — Felemenkçe filtreler",
+            "adguard-dutch", "AdGuard — Nederlands",
             "https://filters.adtidy.org/extension/ublock/filters/8.txt", false
         ),
         FilterList(
-            "easylist-italy", "EasyList — İtalyanca",
+            "easylist-italy", "EasyList — Italiano",
             "https://easylist-downloads.adblockplus.org/easylistitaly.txt", false
         ),
         FilterList(
-            "easylist-china", "EasyList — Çince",
+            "easylist-china", "EasyList — 中文",
             "https://easylist-downloads.adblockplus.org/easylistchina.txt", false
         ),
         FilterList(
-            "easylist-poland", "EasyList — Lehçe",
+            "easylist-poland", "EasyList — Polski",
             "https://easylist-downloads.adblockplus.org/easylistpolish.txt", false
         ),
         FilterList(
-            "abpindo", "ABPindo (Endonezyaca)",
+            "abpindo", "ABPindo — Bahasa Indonesia",
             "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt", false
         ),
         FilterList(
-            "koreanlist", "YousList (Korece)",
+            "koreanlist", "YousList — 한국어",
             "https://raw.githubusercontent.com/yous/YousList/master/youslist.txt", false
         )
     )
-
-    /** uBlock Origin'in scriptlet paketi (`##+js(...)` kuralları bunu gerektirir). */
-    const val SCRIPTLETS_URL =
-        "https://ublockorigin.github.io/uAssets/resources/scriptlets.js"
 
     fun byId(id: String): FilterList? = CATALOG.firstOrNull { it.id == id }
 
