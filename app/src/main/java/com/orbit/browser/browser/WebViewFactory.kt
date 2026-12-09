@@ -89,7 +89,21 @@ object WebViewFactory {
         s.javaScriptCanOpenWindowsAutomatically = false
         s.mediaPlaybackRequiresUserGesture = true
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        s.setGeolocationEnabled(false)
+        // Konum istekleri site izinleriyle yönetilir (PermissionPrompter).
+        s.setGeolocationEnabled(true)
+        // Passkey (WebAuthn): tarayıcı kipinde her site için. Android 14+
+        // Kimlik Bilgisi Yöneticisi'ne gider; kullanıcı kendi parola
+        // yöneticisini (Google, Bitwarden, 1Password...) seçer. Manifest'teki
+        // CREDENTIAL_MANAGER_SET_ORIGIN izni bunun için gerekli.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            try {
+                WebSettingsCompat.setWebAuthenticationSupport(
+                    s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "WebAuthn açılamadı: ${t.message}")
+            }
+        }
         s.saveFormData = false
         s.cacheMode = if (incognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
 

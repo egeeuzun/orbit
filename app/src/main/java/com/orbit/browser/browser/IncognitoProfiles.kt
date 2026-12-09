@@ -94,6 +94,7 @@ object IncognitoProfiles {
      */
     fun endSession(context: Context, cacheCleared: Boolean) {
         zoom.clear()
+        com.orbit.browser.data.SitePermissions.clearIncognito()
         val name = sessionName
         sessionName = null
         if (!supported) {

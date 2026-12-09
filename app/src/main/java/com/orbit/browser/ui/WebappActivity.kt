@@ -35,6 +35,8 @@ import com.orbit.browser.util.UrlUtils
  */
 class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitChromeClient.Host {
 
+    private val permissionPrompter = PermissionPrompter(this)
+
     private lateinit var web: OrbitWebView
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var adblock: AdblockService
@@ -247,4 +249,17 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         callback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
     ): Boolean = false
+
+    // ------------------------------------------------------------ site izinleri
+
+    override fun onSitePermissionRequest(tab: Tab, request: android.webkit.PermissionRequest) =
+        permissionPrompter.onPermissionRequest(tab, request)
+
+    override fun onSitePermissionRequestCanceled(request: android.webkit.PermissionRequest) =
+        permissionPrompter.onPermissionRequestCanceled(request)
+
+    override fun onGeolocationRequest(tab: Tab, origin: String, callback: android.webkit.GeolocationPermissions.Callback) =
+        permissionPrompter.onGeolocation(tab, origin, callback)
+
+    override fun onGeolocationHidePrompt() = permissionPrompter.onGeolocationHidePrompt()
 }

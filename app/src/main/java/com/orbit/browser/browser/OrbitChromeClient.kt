@@ -35,6 +35,15 @@ class OrbitChromeClient(
         fun onShowCustomView(view: View, callback: CustomViewCallback)
         fun onHideCustomView()
         fun onFileChooser(callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean
+
+        /** Kamera / mikrofon / korumalı içerik isteği; varsayılan: reddet. */
+        fun onSitePermissionRequest(tab: Tab, request: PermissionRequest) = request.deny()
+        fun onSitePermissionRequestCanceled(request: PermissionRequest) {}
+
+        /** Konum isteği; varsayılan: reddet. */
+        fun onGeolocationRequest(tab: Tab, origin: String, callback: GeolocationPermissions.Callback) =
+            callback.invoke(origin, false, false)
+        fun onGeolocationHidePrompt() {}
     }
 
     /** Varsayılan uygulama her `console.log`'u logcat'e basıyor; sessizce yutulur. */
@@ -99,16 +108,26 @@ class OrbitChromeClient(
         fileChooserParams: FileChooserParams
     ): Boolean = host.onFileChooser(filePathCallback, fileChooserParams)
 
-    /** Konum izni varsayılan olarak reddedilir. */
+    /** Konum izni: site kararına göre ya da kullanıcıya sorularak (bkz. PermissionPrompter). */
     override fun onGeolocationPermissionsShowPrompt(
         origin: String?,
         callback: GeolocationPermissions.Callback?
     ) {
-        callback?.invoke(origin, false, false)
+        if (origin == null || callback == null) return
+        host.onGeolocationRequest(tab, origin, callback)
     }
 
-    /** Kamera/mikrofon istekleri de açıkça reddedilir. */
+    override fun onGeolocationPermissionsHidePrompt() {
+        host.onGeolocationHidePrompt()
+    }
+
+    /** Kamera / mikrofon / korumalı içerik: site kararına göre ya da sorularak. */
     override fun onPermissionRequest(request: PermissionRequest?) {
-        request?.deny()
+        if (request == null) return
+        host.onSitePermissionRequest(tab, request)
+    }
+
+    override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+        if (request != null) host.onSitePermissionRequestCanceled(request)
     }
 }

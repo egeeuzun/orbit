@@ -32,7 +32,10 @@ class SiteInfoSheet(
     private val state: Security,
     private val certificate: SslCertificate?,
     private val error: SslError?,
-    private val onShield: (() -> Unit)?
+    private val onShield: (() -> Unit)?,
+    /** Doluysa "İzinler" bölümü gösterilir (kamera, mikrofon, konum...). */
+    private val permissions: com.orbit.browser.data.SitePermissions? = null,
+    private val incognito: Boolean = false,
 ) {
 
     enum class Security { SECURE, NOT_SECURE, CERT_ERROR }
@@ -118,6 +121,7 @@ class SiteInfoSheet(
             root.addView(text(context.getString(R.string.cert_none), 14f, onVariant).apply { setPadding(0, dp(12), 0, 0) })
         }
 
+        if (permissions != null && host.isNotEmpty()) addPermissions(root, permissions, onSurface, onVariant, primary)
         if (onShield != null) {
             root.addView(text(context.getString(R.string.shield_title), 15f, primary, bold = true).apply {
                 setPadding(0, dp(12), 0, dp(12))
@@ -130,6 +134,82 @@ class SiteInfoSheet(
         dialog.behavior.skipCollapsed = true
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.show()
+    }
+
+    /**
+     * İzin satırları: dokunmak Sor → İzin verildi → Engellendi arasında
+     * dolaşır. Karar bir sonraki istekte (çoğunlukla sayfa yenilenince)
+     * geçerli olur.
+     */
+    private fun addPermissions(
+        root: LinearLayout,
+        store: com.orbit.browser.data.SitePermissions,
+        onSurface: Int,
+        onVariant: Int,
+        primary: Int
+    ) {
+        root.addView(text(context.getString(R.string.perm_section), 12f, onVariant, bold = true).apply {
+            setPadding(0, dp(18), 0, dp(2))
+        })
+        val hint = text(context.getString(R.string.perm_changed_reload), 12f, onVariant).apply {
+            visibility = View.GONE
+        }
+        val reset = text(context.getString(R.string.perm_reset), 15f, primary, bold = true).apply {
+            setPadding(0, dp(12), 0, dp(12))
+            background = selectable()
+        }
+        val refreshers = ArrayList<() -> Unit>()
+        fun refreshReset() {
+            reset.visibility = if (store.hasAny(host, incognito)) View.VISIBLE else View.GONE
+        }
+        for (kind in com.orbit.browser.data.SitePermissions.Kind.values()) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+                background = selectable()
+            }
+            row.addView(text(context.getString(PermissionPrompter.labelOf(kind)), 15f, onSurface),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val state = text("", 14f, onVariant)
+            row.addView(state)
+            val show = {
+                val d = store.get(host, kind, incognito)
+                state.setText(when (d) {
+                    com.orbit.browser.data.SitePermissions.Decision.ASK -> R.string.perm_state_ask
+                    com.orbit.browser.data.SitePermissions.Decision.ALLOW -> R.string.perm_state_allow
+                    com.orbit.browser.data.SitePermissions.Decision.BLOCK -> R.string.perm_state_block
+                })
+                state.setTextColor(when (d) {
+                    com.orbit.browser.data.SitePermissions.Decision.ASK -> onVariant
+                    com.orbit.browser.data.SitePermissions.Decision.ALLOW -> colorFor(Security.SECURE)
+                    com.orbit.browser.data.SitePermissions.Decision.BLOCK -> colorFor(Security.CERT_ERROR)
+                })
+            }
+            show()
+            refreshers.add(show)
+            row.setOnClickListener {
+                val next = when (store.get(host, kind, incognito)) {
+                    com.orbit.browser.data.SitePermissions.Decision.ASK -> com.orbit.browser.data.SitePermissions.Decision.ALLOW
+                    com.orbit.browser.data.SitePermissions.Decision.ALLOW -> com.orbit.browser.data.SitePermissions.Decision.BLOCK
+                    com.orbit.browser.data.SitePermissions.Decision.BLOCK -> com.orbit.browser.data.SitePermissions.Decision.ASK
+                }
+                store.set(host, kind, incognito, next)
+                show()
+                refreshReset()
+                hint.visibility = View.VISIBLE
+            }
+            root.addView(row)
+        }
+        reset.setOnClickListener {
+            store.reset(host, incognito)
+            refreshers.forEach { it() }
+            refreshReset()
+            hint.visibility = View.VISIBLE
+        }
+        refreshReset()
+        root.addView(hint)
+        root.addView(reset)
     }
 
     private fun text(s: String, sizeSp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {

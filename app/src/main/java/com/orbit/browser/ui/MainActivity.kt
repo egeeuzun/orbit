@@ -59,6 +59,10 @@ class MainActivity : AppCompatActivity(),
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
+
+    /** Sitelerin kamera / mikrofon / konum istekleri (bkz. [PermissionPrompter]). */
+    private val permissionPrompter = PermissionPrompter(this)
+
     private lateinit var adblock: AdblockService
     private lateinit var db: BrowserDb
     private lateinit var tabs: TabManager
@@ -1659,7 +1663,9 @@ class MainActivity : AppCompatActivity(),
             state = state,
             certificate = tab.webView?.certificate,
             error = tab.sslError,
-            onShield = { showShieldDialog() }
+            onShield = { showShieldDialog() },
+            permissions = permissionPrompter.store,
+            incognito = tab.incognito,
         ).show()
     }
 
@@ -2119,4 +2125,17 @@ class MainActivity : AppCompatActivity(),
         const val ID_PRINT = 14
         const val ID_ZOOM = 15
     }
+
+    // ------------------------------------------------------------ site izinleri
+
+    override fun onSitePermissionRequest(tab: Tab, request: android.webkit.PermissionRequest) =
+        permissionPrompter.onPermissionRequest(tab, request)
+
+    override fun onSitePermissionRequestCanceled(request: android.webkit.PermissionRequest) =
+        permissionPrompter.onPermissionRequestCanceled(request)
+
+    override fun onGeolocationRequest(tab: Tab, origin: String, callback: android.webkit.GeolocationPermissions.Callback) =
+        permissionPrompter.onGeolocation(tab, origin, callback)
+
+    override fun onGeolocationHidePrompt() = permissionPrompter.onGeolocationHidePrompt()
 }
