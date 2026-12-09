@@ -13,8 +13,8 @@ android {
         applicationId = "com.orbit.browser"
         minSdk = 21
         targetSdk = 36
-        versionCode = 2700
-        versionName = "2.7"
+        versionCode = 2800
+        versionName = "2.8"
         vectorDrawables.useSupportLibrary = true
     }
 

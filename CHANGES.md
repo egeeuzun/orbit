@@ -1,5 +1,78 @@
 # История изменений / Changelog
 
+## 2.8 — 9 December 2026
+
+Version bumped from 2.7 to 2.8 (version code 2800).
+
+### Privacy and security
+- **Site info sheet** behind the lock in the address bar: connection
+  state, the certificate (subject, issuer, validity, SHA-256) and clearer
+  messages when a certificate fails. The address bar shows a lock for
+  secure pages.
+- **Site permissions:** camera, microphone and location are asked per
+  site, and the answers can be changed in the site info sheet. Passkeys
+  work on WebView versions that support them.
+- **Cookies and site data** per site in the site info sheet, with a cookie
+  list and a confirmation before clearing.
+- **Site data screen** in Settings lists every site with its cookies and
+  storage, and clears one site at a time.
+- **Clearing browsing data now asks first**, and says what will be deleted.
+- **Blocking level:** Standard, or Strict, which also blocks a site's own
+  ads and trackers (some sites may break). The shield sheet shows the
+  site's icon.
+- **Block WebRTC** keeps sites from seeing your local or real IP address.
+- **Do Not Track** sends both the DNT and GPC headers.
+- uBlock Origin's cookie notices list is available, and filter lists are
+  named in their own language.
+
+### Browsing
+- **Built-in download manager** with several connections per download,
+  pause and resume, and a Downloads screen. It can be turned off to use the
+  system download manager.
+- **QR code scanner** from the camera or an image, on the start page and in
+  the menu.
+- **Find in page** bar as in Chrome, with a match count and previous/next.
+- **Page zoom** in the menu, remembered per site (kept in memory only in
+  private tabs).
+- **View page source** and the built-in **Eruda** developer tools
+  (console, elements, network).
+- **Network requests** panel in the shield sheet with allowed/blocked
+  counts per host.
+- **Import bookmarks and history** from Chrome, Brave, Edge and other
+  Chromium browsers or Firefox: bookmark HTML exports, Chromium
+  `Bookmarks`/`History` files, Google Takeout `History.json` or Firefox
+  `places.sqlite`.
+- **Long-press an entry** in Bookmarks or History to delete it.
+- **Custom photo** for the start screen background.
+- **Close all tabs** in the tab manager's ⋮ menu; the tab list shows site
+  icons.
+
+### Look
+- The phone menu has a row of back, forward, bookmark and reload buttons.
+- Tablets get an AOSP-style toolbar with back/forward, bookmark buttons and
+  the ⋮ menu in the tab strip.
+- Edge-to-edge layout on Android 15+, including screens with cutouts and
+  curved edges.
+- The media notification uses the Orbit silhouette.
+
+### Memory and stability
+- **The number of live tabs follows the device's RAM** by default; other
+  tabs are suspended. It can still be set by hand.
+- Only one WebView renderer is alive at a time when the limit is one;
+  sleeping tabs show a snapshot while they reload.
+- Tabs are restored after the system kills Orbit in the background.
+- The engine cache is checked for corruption, an interrupted engine build
+  is recovered, and a crash loop while loading the cache is caught. Cache
+  pages are warmed up so the first blocked requests don't wait on disk.
+- If the filter lists didn't change, the engine is not rebuilt; offline
+  update retries wait 6 hours.
+- Ad blocking works again on Android 5–7.
+- Optimization scripts fixed: lazy-loaded images, the viewport guard, and a
+  fallback for older WebViews.
+- Downloads use the tab's own cookies and send a referrer. WebView metrics
+  collection is turned off, and page console messages no longer go to
+  logcat.
+
 ## 2.7 — 23 November 2026
 
 Version bumped from 2.6 to 2.7 (version code 2700).

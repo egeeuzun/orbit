@@ -8,48 +8,40 @@ Designed to run smoothly on devices with 1 GB RAM and fully compatible with newe
 
 ## 📸 Screenshots
 
-| Start page | Shield | Translate |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/start-page.png" width="240" alt="Start page with the Most Visited shortcut grid"> | <img src="docs/screenshots/shield.png" width="240" alt="Shield sheet on developer.mozilla.org"> | <img src="docs/screenshots/translate.png" width="240" alt="Translate sheet on en.wikipedia.org"> |
-| Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far. | Per-site protection toggle, with counts for the current page and for the lifetime of the install, served by the Brave `adblock-rust` engine. | Source language is auto-detected and the target language is yours to pick; the page keeps its layout and links. |
+| Start page | Menu | Shield | Translate |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/start-page.png" width="200" alt="Start page with the Most Visited shortcut grid, dark theme"> | <img src="docs/screenshots/menu.png" width="200" alt="Browser menu with back, forward, bookmark and reload buttons above the menu items"> | <img src="docs/screenshots/shield.png" width="200" alt="Shield sheet on developer.mozilla.org with blocking level and network requests"> | <img src="docs/screenshots/translate.png" width="200" alt="Translate sheet on en.wikipedia.org"> |
+| Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far; the QR button scans a code. | Back, forward, bookmark and reload on top; zoom, find in page, downloads, QR scanner and page source below. | Per-site protection toggle, Standard or Strict blocking level, counts for the page and the install, and the network requests panel, served by the Brave `adblock-rust` engine. | Source language is auto-detected and the target language is yours to pick; the page keeps its layout and links. |
 
 ### Tablet
 
-<img src="docs/screenshots/tablet.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape: a tab strip above the address bar, dark theme, a public-domain book open in the active tab">
+<img src="docs/screenshots/tablet.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape, dark theme: tab strip with the menu button, toolbar with back, forward, reload and home, developer.android.com open">
 
 Galaxy Tab Pro 8.4 (SM-T320), landscape, dark theme. Tablets get a tab strip above the
-address bar, with the **+** button right after the last tab. The open page is
-*Frankenstein* from [Standard Ebooks](https://standardebooks.org), released into the public
-domain.
+address bar with the **+** button right after the last tab and the ⋮ menu at the end, and a
+toolbar with back, forward, reload, home and bookmark buttons.
 
 ---
 
-## 🆕 What's new in 2.7
+## 🆕 What's new in 2.8
 
-- **Tablet tab strip** — on screens 600 dp and wider, tabs sit above the address bar as
-  in Samsung Internet, with favicons and a close button on each; the **+** follows the last
-  tab, and the strip scrolls when tabs no longer fit. Long-press **+** for a private tab.
-  The ⋮ menu opens right under its button, and Settings and About keep a readable width.
-- **In-page translation** — pages are translated where they are instead of through
-  Google's `translate.goog` proxy, so sites that refuse that proxy (Wikipedia among them)
-  translate too. Links stay in the right place in the sentence, only the part on screen
-  is translated, and **Show original** puts the page back. The old proxy is still one tap
-  away.
-- **Private tabs are really private** — on WebView 123 and newer, private tabs get their
-  own WebView profile: cookies, storage and cache are not shared with normal tabs and are
-  wiped when the last private tab closes.
-- **True black dark theme** — the dark theme is now black with neutral greys instead of
-  navy.
-- **Ad blocking engine** — Brave `adblock-rust` 0.13.6 adds `$to=` rules. The engine cache
-  is now memory-mapped instead of copied: about 12 MB less memory the system cannot
-  reclaim, measured on a 1 GB phone.
-- **Stability on low-memory devices** — when the system kills a page's renderer to free
-  memory, the browser no longer goes down with it; the page reloads. Pages are paused in
-  the background when nothing is playing, and filter list text no longer passes through
-  the Java heap during the engine compile (peak 68 → 13 MB).
-- **Android 5–6 fixes** — the Translate sheet no longer crashes there, and a page that
-  fails its certificate check now says so instead of staying blank.
-- **About** links to the source code on GitHub.
+- **Site info and permissions** — tap the lock for the certificate, the site's cookies and
+  data, and its camera, microphone and location permissions. Passkeys work where WebView
+  supports them.
+- **Stronger blocking options** — Standard or Strict blocking level, WebRTC blocking, DNT
+  and GPC headers, and a network requests panel in the shield sheet.
+- **Built-in download manager** — several connections per download, pause and resume, and
+  a Downloads screen.
+- **Import from other browsers** — bookmarks and history from Chrome, Brave, Edge and other
+  Chromium browsers or Firefox. Long-press an entry in Bookmarks or History to delete it.
+- **Site data screen** in Settings, and clearing data now asks first.
+- **QR code scanner**, Chrome-style **find in page**, per-site **page zoom**, **view page
+  source** and built-in **Eruda** developer tools.
+- **Custom start screen photo**, **close all tabs**, site icons in the tab list, and a new
+  toolbar on phones and tablets.
+- **Memory** — the number of live tabs follows the device's RAM, tabs come back after the
+  system kills Orbit, and the ad blocking engine recovers from a damaged cache or an
+  interrupted build. Ad blocking works again on Android 5–7.
 
 Full changelog, in Russian and English: [CHANGES.md](CHANGES.md) —
 [releases](https://github.com/egeeuzun/orbit/releases).
