@@ -234,6 +234,10 @@
     <string name="incognito_cookies_note">Note: this device\'s WebView can\'t isolate private tabs; cookies and logins are shared with regular tabs</string>
     <string name="no_app_for_link">No app available to handle this link</string>
     <string name="find_hint">Find in page</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_close">Close find bar</string>
+    <string name="find_count" translatable="false">%1$d/%2$d</string>
     <string name="page_crashed_reloaded">The page was closed to free memory and is reloading</string>
     <string name="page_crashed">The page was closed again to free memory. Tap reload to try again</string>
     <string name="page_renderer_crashed_reloaded">The page crashed and is reloading</string>

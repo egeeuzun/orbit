@@ -214,6 +214,9 @@
     <string name="incognito_cookies_note">Not: Bu cihazın WebView sürümü ayrı gizli profili desteklemiyor; çerezler ve oturumlar normal sekmelerle ortak</string>
     <string name="no_app_for_link">Bu bağlantıyı açacak uygulama yok</string>
     <string name="find_hint">Sayfada ara</string>
+    <string name="find_prev">Önceki eşleşme</string>
+    <string name="find_next">Sonraki eşleşme</string>
+    <string name="find_close">Bul çubuğunu kapat</string>
     <string name="page_crashed_reloaded">Sayfa bellek yetersizliğinden kapandı, yeniden yükleniyor</string>
     <string name="page_crashed">Sayfa yine bellek yetersizliğinden kapandı. Yeniden denemek için yenile\'ye dokunun</string>
     <string name="page_renderer_crashed_reloaded">Sayfa çöktü, yeniden yükleniyor</string>

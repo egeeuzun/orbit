@@ -16,6 +16,7 @@ import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -905,6 +906,7 @@ class MainActivity : AppCompatActivity(),
             override fun handleOnBackPressed() {
                 when {
                     customView != null -> onHideCustomView()
+                    findBarOpen -> closeFindBar()
                     binding.suggestions.visibility == View.VISIBLE -> {
                         hideSuggestions()
                         binding.urlBar.clearFocus()
@@ -1047,6 +1049,7 @@ class MainActivity : AppCompatActivity(),
         if (tabChanged) {
             hideSuggestions()
             releaseUrlBarFocus()
+            if (findBarOpen) closeFindBar()
         }
 
         if (home) {
@@ -1280,7 +1283,7 @@ class MainActivity : AppCompatActivity(),
                 ID_HISTORY -> openList(ListActivity.MODE_HISTORY)
                 ID_DOWNLOADS -> startActivity(Intent(this, DownloadsActivity::class.java))
                 ID_QR -> scanQr()
-                ID_FIND -> showFindDialog()
+                ID_FIND -> showFindBar()
                 ID_TRANSLATE -> showTranslateSheet()
                 ID_ADD_HOME -> addToHomeScreen()
                 ID_DESKTOP -> tab?.let {
@@ -1555,18 +1558,100 @@ class MainActivity : AppCompatActivity(),
         binding.homeView.refresh(db)
     }
 
-    private fun showFindDialog() {
-        val web = tabs.current?.webView ?: return
-        val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.find_hint)
-            setSingleLine()
+    // ------------------------------------------------------------------ sayfada bul
+
+    /**
+     * Sayfada bul çubuğu. Eskiden bir diyalogdu: arama yapılınca diyalog
+     * kapanıyor, eşleşmeler vurgulu kalıyor ama aralarında gezinmek ya da
+     * kaç tane olduğunu görmek mümkün olmuyordu. Çubuk Chrome'daki gibi açık
+     * kalır; ▲ ▼ ile gezinilir, "N/M" sayacı gösterilir, kapanınca vurgular
+     * temizlenir. Sekme değişir ya da sayfa yeniden yüklenirse kendiliğinden
+     * kapanır (eşleşmeler o sayfaya aitti).
+     */
+    private var findWeb: WebView? = null
+    private var findBarReady = false
+
+    private fun setupFindBar() {
+        if (findBarReady) return
+        findBarReady = true
+        val bar = binding.findBar
+        bar.findInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val web = findWeb ?: return
+                val query = s?.toString().orEmpty()
+                if (query.isEmpty()) {
+                    web.clearMatches()
+                    bar.findCount.text = ""
+                } else {
+                    web.findAllAsync(query)
+                }
+            }
+        })
+        bar.findInput.setOnEditorActionListener { _, _, _ ->
+            // "Ara" tuşu sonraki eşleşmeye geçer; klavye sayfayı görmek için kapanır.
+            findWeb?.findNext(true)
+            hideFindKeyboard()
+            true
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.find_in_page)
-            .setView(input)
-            .setPositiveButton(R.string.ok) { _, _ -> web.findAllAsync(input.text.toString()) }
-            .setNegativeButton(R.string.cancel) { _, _ -> web.clearMatches() }
-            .show()
+        bar.findPrev.setOnClickListener { findStep(false) }
+        bar.findNext.setOnClickListener { findStep(true) }
+        bar.findClose.setOnClickListener { closeFindBar() }
+    }
+
+    private fun findStep(forward: Boolean) {
+        if (binding.findBar.findInput.text.isNullOrEmpty()) return
+        findWeb?.findNext(forward)
+        hideFindKeyboard()
+    }
+
+    private fun showFindBar() {
+        val web = tabs.current?.takeIf { !it.isHome }?.webView ?: return
+        setupFindBar()
+        if (findWeb !== web) {
+            findWeb?.let { it.setFindListener(null); it.clearMatches() }
+            findWeb = web
+        }
+        val bar = binding.findBar
+        web.setFindListener { active, total, _ ->
+            if (findWeb !== web) return@setFindListener
+            bar.findCount.text = if (bar.findInput.text.isNullOrEmpty()) "" else
+                getString(R.string.find_count, if (total == 0) 0 else active + 1, total)
+        }
+        hideSuggestions()
+        releaseUrlBarFocus()
+        bar.root.visibility = View.VISIBLE
+        val input = bar.findInput
+        input.requestFocus()
+        input.selectAll()
+        // Çubukta eski metin kaldıysa (aynı sekmede yeniden açıldı) arama yinelenir.
+        if (!input.text.isNullOrEmpty()) web.findAllAsync(input.text.toString())
+        input.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private val findBarOpen: Boolean
+        get() = findBarReady && binding.findBar.root.visibility == View.VISIBLE
+
+    private fun closeFindBar() {
+        if (!findBarReady) return
+        findWeb?.let { it.setFindListener(null); it.clearMatches() }
+        findWeb = null
+        val bar = binding.findBar
+        hideFindKeyboard()
+        bar.findInput.clearFocus()
+        bar.findInput.setText("")
+        bar.findCount.text = ""
+        bar.root.visibility = View.GONE
+        binding.webContainer.requestFocus()
+    }
+
+    private fun hideFindKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(binding.findBar.findInput.windowToken, 0)
     }
 
     // ------------------------------------------------------------------ sekmeler
@@ -1608,6 +1693,8 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onPageStarted(tab: Tab) {
+        // Eşleşmeler eski sayfaya aitti: yeni gezinmede bul çubuğu kapanır.
+        if (findBarOpen && tab.webView === findWeb) closeFindBar()
         if (tab !== tabs.current) return
         isLoading = true
         refreshChrome()

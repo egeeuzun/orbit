@@ -52,6 +52,13 @@
                 android:maxHeight="280dp"
                 android:visibility="gone" />
 
+            <include
+                android:id="@+id/findBar"
+                layout="@layout/view_find_bar"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/bottom_bar_height"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/bottomBar"
                 android:layout_width="match_parent"

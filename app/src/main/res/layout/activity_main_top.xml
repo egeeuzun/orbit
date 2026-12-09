@@ -210,6 +210,13 @@
             </LinearLayout>
 
             <!-- Öneriler üst çubuğun ALTINA, sayfaya doğru açılır. -->
+            <include
+                android:id="@+id/findBar"
+                layout="@layout/view_find_bar"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/bottom_bar_height"
+                android:visibility="gone" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/suggestions"
                 android:layout_width="match_parent"
