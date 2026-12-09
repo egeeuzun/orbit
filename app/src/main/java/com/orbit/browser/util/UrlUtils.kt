@@ -36,6 +36,37 @@ object UrlUtils {
 
     private val IP_PORT = Regex("""^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$""")
 
+    /**
+     * Kayıtlı alan adının yaklaşık hâli (eTLD+1): `m.hurriyet.com.tr` →
+     * `hurriyet.com.tr`, `cdn.example.co.uk` → `example.co.uk`. Tam Public
+     * Suffix List değil; iki harfli ülke uzantılarında yaygın ikinci düzey
+     * adlar (com, co, org, gov...) tanınır. Birinci/üçüncü taraf ayrımı için
+     * yeterli; IP adresleri olduğu gibi döner.
+     */
+    fun site(host: String): String {
+        if (host.isEmpty() || host[0].isDigit() && host.last().isDigit() || host.contains(':')) return host
+        val last = host.lastIndexOf('.')
+        if (last <= 0) return host
+        val second = host.lastIndexOf('.', last - 1)
+        if (second < 0) return host
+        val tldLen = host.length - last - 1
+        val sld = host.substring(second + 1, last)
+        if (tldLen == 2 && sld in SECOND_LEVEL) {
+            val third = host.lastIndexOf('.', second - 1)
+            return if (third < 0) host else host.substring(third + 1)
+        }
+        return host.substring(second + 1)
+    }
+
+    private val SECOND_LEVEL = hashSetOf(
+        "com", "co", "org", "net", "gov", "edu", "ac", "gen", "bel", "k12", "av", "web",
+        "ne", "or", "go", "mil", "nom", "biz", "info", "ltd", "plc", "sch", "nhs", "police", "tv", "pol"
+    )
+
+    /** İki ana bilgisayar aynı siteye mi ait (birinci taraf). */
+    fun sameSite(a: String, b: String): Boolean =
+        a == b || a.isNotEmpty() && b.isNotEmpty() && site(a) == site(b)
+
     fun host(url: String?): String {
         if (url.isNullOrEmpty()) return ""
         return try {

@@ -159,6 +159,12 @@ class OrbitWebViewClient(
 
         val type = RequestTypes.of(request, url)
 
+        // Standart düzey: sitenin kendi alan adından gelen istekler engellenmez.
+        if (prefs.blockingLevel == Prefs.BLOCK_STANDARD && host != null && isFirstParty(host, pageUrl)) {
+            tab.requests.record(host, url, type, false)
+            return null
+        }
+
         // Hızlı yol: kuralların dörtte üçü tek bir ana bilgisayar adından
         // ibaret ve bunlar sıralı bir dizide ikili aramayla yanıtlanıyor —
         // JNI sınırı geçilmiyor, adres ayrıştırılmıyor, motorun global
@@ -247,7 +253,64 @@ class OrbitWebViewClient(
         if (scheme != null && scheme != "http" && scheme != "https" && scheme != "about") {
             return callbacks.onExternalIntent(uri)
         }
+        if (prefs.doNotTrack && withPrivacyHeaders(view, request)) return true
         return false
+    }
+
+    /**
+     * WebView'de sayfanın başlattığı gezinmeye başlık eklemenin yolu yok;
+     * yalnızca `loadUrl(url, headers)` başlık taşır. Do Not Track açıkken
+     * kullanıcının tıkladığı bağlantılar bu yüzden başlıklarla yeniden
+     * yüklenir (DNT + Sec-GPC). Yönlendirmeler, kullanıcı hareketi olmayan
+     * betik gezinmeleri (`location.replace` geçmişi bozmasın diye) ve aynı
+     * belgedeki çapa (#) gezinmeleri WebView'e bırakılır. POST istekleri
+     * buraya hiç gelmez.
+     */
+    private fun withPrivacyHeaders(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame || !request.hasGesture()) return false
+        if (android.os.Build.VERSION.SDK_INT >= 24 && request.isRedirect) return false
+        val uri = request.url
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val current = view.url?.let(android.net.Uri::parse)
+        if (current != null && uri.fragment != null &&
+            current.buildUpon().fragment(null).build() == uri.buildUpon().fragment(null).build()
+        ) return false
+
+        val headers = HashMap(WebViewFactory.privacyHeaders(prefs))
+        referrer(current, uri)?.let { headers["Referer"] = it }
+        view.loadUrl(uri.toString(), headers)
+        return true
+    }
+
+    /**
+     * Tarayıcının varsayılan `strict-origin-when-cross-origin` kuralı: aynı
+     * köken tam adres, farklı köken yalnızca köken, HTTPS'ten HTTP'ye hiç.
+     */
+    private fun referrer(from: android.net.Uri?, to: android.net.Uri): String? {
+        if (from == null) return null
+        val fs = from.scheme?.lowercase()
+        if (fs != "http" && fs != "https") return null
+        if (fs == "https" && to.scheme?.lowercase() == "http") return null
+        val sameOrigin = fs == to.scheme?.lowercase() && from.host == to.host && from.port == to.port
+        return if (sameOrigin) {
+            from.buildUpon().fragment(null).build().toString()
+        } else {
+            "$fs://${from.encodedAuthority}/"
+        }
+    }
+
+    // Sayfanın sitesi istek başına yeniden ayrıştırılmasın diye saklanır.
+    @Volatile private var siteFor: Pair<String, String>? = null
+
+    private fun isFirstParty(host: String, pageUrl: String): Boolean {
+        val cached = siteFor
+        val pageSite = if (cached != null && cached.first === pageUrl) {
+            cached.second
+        } else {
+            UrlUtils.site(UrlUtils.host(pageUrl)).also { siteFor = pageUrl to it }
+        }
+        return pageSite.isNotEmpty() && UrlUtils.site(host.lowercase()) == pageSite
     }
 
     private fun isFileUrl(uri: android.net.Uri): Boolean {
@@ -278,6 +341,11 @@ class OrbitWebViewClient(
         callbacks.onPageUrlChanged(tab, url)
         callbacks.onPageStarted(tab)
         injectCosmetic(view, url)
+        // Belge başı betiği yoksa GPC özelliği en azından burada tanımlanır.
+        if (!WebViewFactory.Features.documentStartScript && url != BLANK) {
+            if (prefs.doNotTrack) view.evaluateJavascript(WebViewFactory.GPC_SCRIPT, null)
+            if (prefs.blockWebRtc) view.evaluateJavascript(WebViewFactory.WEBRTC_BLOCK_SCRIPT, null)
+        }
     }
 
     override fun onPageFinished(view: WebView, url: String) {

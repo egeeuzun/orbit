@@ -106,6 +106,8 @@ object WebViewFactory {
         applySafeBrowsing(s, prefs)
         applyCosmeticRuntime(context, web, prefs)
         applyPerfRuntime(context, web, prefs)
+        applyGpcRuntime(web, prefs)
+        applyWebRtcRuntime(web, prefs)
 
         web.addJavascriptInterface(bridge, "OrbitCosmetic")
         // Sayfa içi çeviri köprüsü; kullanıcı çeviriyi başlatmadıkça hiçbir isteği kabul etmez.
@@ -269,6 +271,102 @@ object WebViewFactory {
             web.setTag(R.id.orbit_cosmetic_script, handler)
         } catch (t: Throwable) {
             Log.w(TAG, "Belge başı betiği eklenemedi: ${t.message}")
+        }
+    }
+
+    /** Do Not Track açıkken her gezinmeye eklenen başlıklar. */
+    fun privacyHeaders(prefs: Prefs): Map<String, String> =
+        if (prefs.doNotTrack) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
+
+    /** `navigator.globalPrivacyControl` (GPC) ve `navigator.doNotTrack`; her belgede, betiklerden önce. */
+    const val GPC_SCRIPT =
+        "(function(){var d=function(n,v){try{Object.defineProperty(Navigator.prototype,n," +
+            "{get:function(){return v},configurable:true})}catch(e){}};" +
+            "d('globalPrivacyControl',true);d('doNotTrack','1')})();"
+
+    /**
+     * WebRTC'yi sayfadan gizler: bağlantı nesneleri tanımsız olur, siteler
+     * WebRTC yokmuş gibi davranır (görüntülü görüşme siteleri çalışmaz).
+     * Kamera/mikrofon (getUserMedia) site izinleriyle ayrı yönetilir.
+     */
+    const val WEBRTC_BLOCK_SCRIPT =
+        "(function(){['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel'," +
+            "'RTCSessionDescription','RTCIceCandidate','RTCRtpSender','RTCRtpReceiver'," +
+            "'RTCRtpTransceiver','RTCDtlsTransport','RTCIceTransport','RTCSctpTransport'," +
+            "'RTCCertificate','RTCEncodedAudioFrame','RTCEncodedVideoFrame']" +
+            ".forEach(function(n){try{Object.defineProperty(window,n,{value:undefined," +
+            "writable:false,configurable:false})}catch(e){try{delete window[n]}catch(e2){}}})})();"
+
+    /**
+     * Gizlilik ayarlarını *açık* bir görünüme uygular (Ayarlar'dan dönüşte).
+     * JavaScript ve üçüncü taraf çerez ayarı yalnızca WebView kurulurken
+     * okunuyordu; açık sekmeler eski değerle kalıyordu.
+     *
+     * @return JavaScript ya da WebRTC ayarı değişti; sayfa yenilenmeli
+     *   (ikisi de yalnızca sonraki belge yüklemesinde etkili olur).
+     */
+    fun applyPrivacyRuntime(web: WebView, prefs: Prefs): Boolean {
+        val s = web.settings
+        val jsChanged = s.javaScriptEnabled != prefs.javaScriptEnabled
+        if (jsChanged) s.javaScriptEnabled = prefs.javaScriptEnabled
+
+        val cookies = (web as? OrbitWebView)?.cookies ?: CookieManager.getInstance()
+        val accept3p = !prefs.blockThirdPartyCookies
+        if (cookies.acceptThirdPartyCookies(web) != accept3p) {
+            cookies.setAcceptThirdPartyCookies(web, accept3p)
+        }
+
+        applyGpcRuntime(web, prefs)
+        val rtcChanged = applyWebRtcRuntime(web, prefs)
+        return jsChanged || rtcChanged
+    }
+
+    /** WebRTC engeli açıksa betiği belge başına ekler, kapalıysa kaldırır; değiştiyse true. */
+    fun applyWebRtcRuntime(web: WebView, prefs: Prefs): Boolean {
+        if (!Features.documentStartScript) return false
+        val existing = web.getTag(R.id.orbit_webrtc_script) as? ScriptHandler
+        if (!prefs.blockWebRtc) {
+            if (existing == null) return false
+            try {
+                existing.remove()
+            } catch (t: Throwable) {
+                Log.w(TAG, "WebRTC betiği kaldırılamadı: ${t.message}")
+            }
+            web.setTag(R.id.orbit_webrtc_script, null)
+            return true
+        }
+        if (existing != null) return false
+        return try {
+            val handler = WebViewCompat.addDocumentStartJavaScript(web, WEBRTC_BLOCK_SCRIPT, setOf("*"))
+            web.setTag(R.id.orbit_webrtc_script, handler)
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "WebRTC betiği eklenemedi: ${t.message}")
+            false
+        }
+    }
+
+    /** Do Not Track açıksa GPC betiğini belge başına ekler, kapalıysa kaldırır. */
+    fun applyGpcRuntime(web: WebView, prefs: Prefs) {
+        if (!Features.documentStartScript) return
+        val existing = web.getTag(R.id.orbit_gpc_script) as? ScriptHandler
+        if (!prefs.doNotTrack) {
+            if (existing != null) {
+                try {
+                    existing.remove()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "GPC betiği kaldırılamadı: ${t.message}")
+                }
+                web.setTag(R.id.orbit_gpc_script, null)
+            }
+            return
+        }
+        if (existing != null) return
+        try {
+            val handler = WebViewCompat.addDocumentStartJavaScript(web, GPC_SCRIPT, setOf("*"))
+            web.setTag(R.id.orbit_gpc_script, handler)
+        } catch (t: Throwable) {
+            Log.w(TAG, "GPC betiği eklenemedi: ${t.message}")
         }
     }
 

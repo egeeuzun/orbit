@@ -260,4 +260,11 @@
     <string name="ssl_err_date">The certificate\'s dates are invalid. Check your device\'s date and time.</string>
     <string name="ssl_err_invalid">The site\'s certificate is invalid.</string>
     <string name="ssl_err_footer">To protect your information, Orbit did not open the page.</string>
+    <string name="pref_block_level">Blocking level</string>
+    <string name="block_level_standard">Standard</string>
+    <string name="block_level_strict">Strict</string>
+    <string name="block_level_standard_sum">Standard: blocks third-party ads and trackers; fewer sites break</string>
+    <string name="block_level_strict_sum">Strict: also blocks the site\'s own ads and trackers; some sites may break</string>
+    <string name="pref_webrtc">Block WebRTC</string>
+    <string name="pref_webrtc_sum">Prevents sites from seeing your local or real IP address through WebRTC. Video calls in the browser will not work.</string>
 </resources>

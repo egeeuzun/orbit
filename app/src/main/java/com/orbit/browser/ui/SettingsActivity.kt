@@ -79,6 +79,7 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.pref_adblock), getString(R.string.pref_adblock_sum),
             prefs.adBlockEnabled
         ) { prefs.adBlockEnabled = it }
+        action(getString(R.string.pref_block_level), blockLevelSummary()) { chooseBlockLevel() }
         switch(
             getString(R.string.pref_cosmetic), getString(R.string.pref_cosmetic_sum),
             prefs.cosmeticFiltering
@@ -107,6 +108,10 @@ class SettingsActivity : AppCompatActivity() {
             prefs.blockThirdPartyCookies = it
         }
         switch(getString(R.string.pref_dnt), null, prefs.doNotTrack) { prefs.doNotTrack = it }
+        switch(
+            getString(R.string.pref_webrtc), getString(R.string.pref_webrtc_sum),
+            prefs.blockWebRtc
+        ) { prefs.blockWebRtc = it }
         switch(
             getString(R.string.pref_safe_browsing), getString(R.string.pref_safe_browsing_sum),
             prefs.safeBrowsing
@@ -471,6 +476,25 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.customFilterUrls = urls
                 build()
                 updateLists()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun blockLevelSummary(): String = getString(
+        if (prefs.blockingLevel == Prefs.BLOCK_STANDARD) R.string.block_level_standard_sum
+        else R.string.block_level_strict_sum
+    )
+
+    private fun chooseBlockLevel() {
+        val options = arrayOf(getString(R.string.block_level_standard), getString(R.string.block_level_strict))
+        val values = intArrayOf(Prefs.BLOCK_STANDARD, Prefs.BLOCK_STRICT)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_block_level)
+            .setSingleChoiceItems(options, values.indexOf(prefs.blockingLevel).coerceAtLeast(0)) { dialog, which ->
+                prefs.blockingLevel = values[which]
+                dialog.dismiss()
+                build()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

@@ -352,6 +352,9 @@ class MainActivity : AppCompatActivity(),
             tab.webView?.let {
                 WebViewFactory.applyCosmeticRuntime(this, it, prefs)
                 WebViewFactory.applyPerfRuntime(this, it, prefs)
+                // JavaScript / üçüncü taraf çerez / DNT ayarları açık sekmelere;
+                // JavaScript değiştiyse sayfa yenilenir (yalnızca yeni belgede etkili).
+                if (WebViewFactory.applyPrivacyRuntime(it, prefs) && !tab.isHome) it.reload()
             }
         }
         if (tabs.current?.isHome == true) binding.homeView.refresh(db)
@@ -1068,6 +1071,15 @@ class MainActivity : AppCompatActivity(),
 
     // ------------------------------------------------------------------ kalkan
 
+    /** Sekmenin ikonu; yoksa diskteki kayıtlı ikon. */
+    private fun siteFavicon(tab: Tab, host: String): Bitmap? =
+        tab.webView?.favicon ?: try {
+            val f = com.orbit.browser.browser.FaviconStore.path(this, host)
+            if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path) else null
+        } catch (_: Throwable) {
+            null
+        }
+
     private fun showShieldDialog() {
         val tab = tabs.current ?: return
         val host = UrlUtils.host(tab.displayUrl())
@@ -1088,7 +1100,13 @@ class MainActivity : AppCompatActivity(),
                     refreshChrome()
                     tab.webView?.reload()
                 }
-            }
+            },
+            blockingLevel = prefs.blockingLevel,
+            onLevelChanged = { level ->
+                prefs.blockingLevel = level
+                if (!tab.isHome) tab.webView?.reload()
+            },
+            favicon = if (host.isEmpty()) null else siteFavicon(tab, host)
         ).show()
     }
 

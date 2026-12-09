@@ -18,13 +18,22 @@ class ShieldSheet(
     private val blockedTotal: Long,
     private val isProtectionActive: Boolean,
     private val onShowRequests: () -> Unit,
-    private val onToggleProtection: (active: Boolean) -> Unit
+    private val onToggleProtection: (active: Boolean) -> Unit,
+    /** Genel engelleme düzeyi ([Prefs.BLOCK_STANDARD] / [Prefs.BLOCK_STRICT]). */
+    private val blockingLevel: Int = com.orbit.browser.data.Prefs.BLOCK_STRICT,
+    private val onLevelChanged: ((Int) -> Unit)? = null,
+    /** Sitenin ikonu; varsa başlıkta kalkanın yerine gösterilir. */
+    private val favicon: android.graphics.Bitmap? = null
 ) {
 
     fun show() {
         val dialog = BottomSheetDialog(context)
         val binding = DialogShieldBinding.inflate(LayoutInflater.from(context))
-        dialog.setContentView(binding.root)
+        // İçerik küçük ekranda (540x960) ekrana sığmıyor; kaydırılabilir olmalı.
+        dialog.setContentView(androidx.core.widget.NestedScrollView(context).apply {
+            isFillViewport = true
+            addView(binding.root)
+        })
 
         binding.shieldHost.text = host
         binding.shieldBlockedPageCount.text = blockedOnPage.toString()
@@ -48,6 +57,37 @@ class ShieldSheet(
         }
 
         applyState(isProtectionActive)
+
+        // Site ikonu varsa kalkanın yerine yalnızca o gösterilir.
+        if (favicon != null) {
+            binding.shieldFavicon.setImageBitmap(favicon)
+            binding.shieldFavicon.visibility = android.view.View.VISIBLE
+            binding.shieldIcon.visibility = android.view.View.GONE
+        }
+
+        // Engelleme düzeyi: tüm siteler için geçerli (Ayarlar'daki ile aynı).
+        val standard = com.orbit.browser.data.Prefs.BLOCK_STANDARD
+        fun levelSub(level: Int) = binding.shieldLevelSub.setText(
+            if (level == standard) R.string.block_level_standard_sum else R.string.block_level_strict_sum
+        )
+        binding.shieldLevelGroup.check(
+            if (blockingLevel == standard) R.id.shieldLevelStandard else R.id.shieldLevelStrict
+        )
+        levelSub(blockingLevel)
+        binding.shieldLevelCard.alpha = if (isProtectionActive) 1f else 0.5f
+        for (i in 0 until binding.shieldLevelGroup.childCount) {
+            binding.shieldLevelGroup.getChildAt(i).isEnabled = isProtectionActive && onLevelChanged != null
+        }
+        binding.shieldLevelGroup.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val level = if (id == R.id.shieldLevelStandard) standard else com.orbit.browser.data.Prefs.BLOCK_STRICT
+            levelSub(level)
+            // Koruma anahtarı gibi: pencere kapanır, sayfa yeni düzeyle yenilenir.
+            binding.root.postDelayed({
+                dialog.dismiss()
+                onLevelChanged?.invoke(level)
+            }, 150)
+        }
 
         binding.shieldSwitch.setOnCheckedChangeListener { _, isChecked ->
             applyState(isChecked)

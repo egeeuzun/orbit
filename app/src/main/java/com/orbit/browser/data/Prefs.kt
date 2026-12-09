@@ -127,6 +127,23 @@ class Prefs(context: Context) {
             sp.edit { putBoolean(KEY_COSMETIC, v) }
         }
 
+    /**
+     * Engelleme düzeyi (Brave'deki gibi): [BLOCK_STANDARD] yalnızca üçüncü
+     * taraf istekleri engeller, sitenin kendi alan adından gelenlere dokunmaz
+     * (daha az site bozulur); [BLOCK_STRICT] birinci tarafı da engeller.
+     */
+    var blockingLevel: Int
+        get() = Hot.level
+        set(v) {
+            Hot.level = v
+            sp.edit { putInt(KEY_BLOCK_LEVEL, v) }
+        }
+
+    /** WebRTC'yi tamamen kapatır (yerel / VPN dışı IP sızıntısı). */
+    var blockWebRtc: Boolean
+        get() = sp.getBoolean(KEY_WEBRTC, false)
+        set(v) = sp.edit { putBoolean(KEY_WEBRTC, v) }
+
     /** DOM taramasına dayalı genel kozmetik filtreleme (uBO'nun yaptığı gibi). */
     var genericCosmetic: Boolean
         get() = Hot.generic
@@ -490,6 +507,7 @@ class Prefs(context: Context) {
         @Volatile var adBlock: Boolean = true
         @Volatile var cosmetic: Boolean = true
         @Volatile var generic: Boolean = true
+        @Volatile var level: Int = BLOCK_STRICT
         @Volatile var allowlist: Set<String> = emptySet()
         @Volatile var siteOverrides: Map<String, Map<String, Boolean>> = emptyMap()
         @Volatile var libCacheAnywhere: Boolean = false
@@ -512,6 +530,7 @@ class Prefs(context: Context) {
             adBlock = sp.getBoolean(KEY_ADBLOCK, true)
             cosmetic = sp.getBoolean(KEY_COSMETIC, true)
             generic = sp.getBoolean(KEY_GENERIC_COSMETIC, true)
+            level = sp.getInt(KEY_BLOCK_LEVEL, BLOCK_STRICT)
             // Kopyalanır: SharedPreferences kendi kümesini geri verir ve o küme
             // sonraki yazımlarda değişebilir.
             allowlist = sp.getStringSet(KEY_ALLOWLIST, null)?.let { HashSet(it) } ?: emptySet()
@@ -570,6 +589,10 @@ class Prefs(context: Context) {
         private const val KEY_ADBLOCK = "adblock"
         private const val KEY_COSMETIC = "cosmetic"
         private const val KEY_GENERIC_COSMETIC = "generic_cosmetic"
+        private const val KEY_BLOCK_LEVEL = "block_level"
+        private const val KEY_WEBRTC = "block_webrtc"
+        const val BLOCK_STANDARD = 0
+        const val BLOCK_STRICT = 1
         private const val KEY_LISTS = "lists"
         private const val KEY_LISTS_MIGRATED_V2 = "lists_migrated_v2"
         private const val KEY_LISTS_MIGRATED_V3 = "lists_migrated_v3"

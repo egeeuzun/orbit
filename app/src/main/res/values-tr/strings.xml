@@ -240,4 +240,11 @@
     <string name="ssl_err_date">Sertifikanın tarihleri geçersiz. Cihazınızın tarih ve saatini kontrol edin.</string>
     <string name="ssl_err_invalid">Sitenin sertifikası geçersiz.</string>
     <string name="ssl_err_footer">Bilgilerinizi korumak için Orbit sayfayı açmadı.</string>
+    <string name="pref_block_level">Engelleme düzeyi</string>
+    <string name="block_level_standard">Standart</string>
+    <string name="block_level_strict">Sıkı</string>
+    <string name="block_level_standard_sum">Standart: üçüncü taraf reklam ve izleyicileri engeller; daha az site bozulur</string>
+    <string name="block_level_strict_sum">Sıkı: sitenin kendi reklam ve izleyicilerini de engeller; bazı siteler bozulabilir</string>
+    <string name="pref_webrtc">WebRTC\'yi engelle</string>
+    <string name="pref_webrtc_sum">Sitelerin WebRTC üzerinden yerel ya da gerçek IP adresinizi görmesini önler. Tarayıcıda görüntülü görüşme çalışmaz.</string>
 </resources>

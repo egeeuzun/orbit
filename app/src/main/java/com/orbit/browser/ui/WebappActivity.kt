@@ -91,7 +91,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
             }
         }
         WebViewFactory.applyTheme(web, prefs)
-        web.loadUrl(target)
+        web.loadUrl(target, WebViewFactory.privacyHeaders(Prefs(this)))
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
@@ -115,7 +115,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         val target = intent.getStringExtra(EXTRA_URL)
             ?: intent.data?.toString()
         if (!target.isNullOrBlank() && UrlUtils.isHttp(target) && ::web.isInitialized) {
-            web.loadUrl(target)
+            web.loadUrl(target, WebViewFactory.privacyHeaders(Prefs(this)))
         }
     }
 
@@ -134,6 +134,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         if (rendererGone) return
         web.onResume()
         web.resumeTimers()
+        if (WebViewFactory.applyPrivacyRuntime(web, Prefs(this))) web.reload()
         hideSystemBars()
     }
 
@@ -215,7 +216,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
             return true
         }
         if (UrlUtils.isHttp(url)) {
-            web.loadUrl(url)
+            web.loadUrl(url, WebViewFactory.privacyHeaders(Prefs(this)))
             return true
         }
         return false

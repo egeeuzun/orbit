@@ -449,8 +449,7 @@ class TabManager(
 
     private var pausedInBackground = false
 
-    fun extraHeaders(): Map<String, String> =
-        if (prefs.doNotTrack) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
+    fun extraHeaders(): Map<String, String> = WebViewFactory.privacyHeaders(prefs)
 
     fun loadInCurrent(url: String) {
         val tab = current ?: newTab(url)

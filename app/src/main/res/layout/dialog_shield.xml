@@ -39,6 +39,15 @@
                 android:layout_gravity="center"
                 app:srcCompat="@drawable/ic_shield"
                 app:tint="#2563EB" />
+
+            <!-- Site icon (favicon); when shown, the shield moves to a corner badge. -->
+            <ImageView
+                android:id="@+id/shieldFavicon"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="center"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
         </FrameLayout>
 
         <LinearLayout
@@ -114,6 +123,60 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:checked="true" />
+    </LinearLayout>
+
+    <!-- Blocking level (global): Standard / Strict -->
+    <LinearLayout
+        android:id="@+id/shieldLevelCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_google_status_pill"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/pref_block_level"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/shieldLevelGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/shieldLevelStandard"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/block_level_standard" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/shieldLevelStrict"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/block_level_strict" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <TextView
+            android:id="@+id/shieldLevelSub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            tools:text="@string/block_level_standard_sum" />
     </LinearLayout>
 
     <!-- Stats Cards Row -->
