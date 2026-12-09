@@ -81,6 +81,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_HOME, HOME_URL)!!
         set(v) = sp.edit { putString(KEY_HOME, v) }
 
+    /**
+     * Başlangıç ekranı fotoğrafının sürümü ([HomeBackground] dosyası);
+     * 0 = fotoğraf yok. Her yeni seçimde değişir, başlangıç ekranı yeniden çözer.
+     */
+    var homeBackgroundStamp: Long
+        get() = sp.getLong(KEY_HOME_BG, 0L)
+        set(v) = sp.edit { putLong(KEY_HOME_BG, v) }
+
     // -------------------------------------------------------------------- gizlilik
 
     var javaScriptEnabled: Boolean
@@ -619,6 +627,7 @@ class Prefs(context: Context) {
         const val BLOCK_STRICT = 1
         private const val KEY_LISTS = "lists"
         private const val KEY_LISTS_MIGRATED_V2 = "lists_migrated_v2"
+        private const val KEY_HOME_BG = "home_background_stamp"
         private const val KEY_LISTS_MIGRATED_V3 = "lists_migrated_v3"
         private const val KEY_CUSTOM_RULES = "custom_rules"
         private const val KEY_CUSTOM_URLS = "custom_urls"

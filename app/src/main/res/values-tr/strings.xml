@@ -83,6 +83,12 @@
     <string name="home_start_screen">Başlangıç ekranı</string>
     <string name="home_page_hint">Başlangıç ekranı için boş bırakın</string>
     <string name="home_page">Ana sayfa</string>
+    <string name="pref_home_background">Başlangıç ekranı fotoğrafı</string>
+    <string name="home_background_none">Yok</string>
+    <string name="home_background_custom">Özel fotoğraf</string>
+    <string name="home_background_pick">Fotoğraf seç</string>
+    <string name="home_background_remove">Fotoğrafı kaldır</string>
+    <string name="home_background_failed">Bu görsel kullanılamadı</string>
     <string name="pref_adblock">Reklam ve izleyici engelleme</string>
     <string name="pref_adblock_sum">Brave adblock motoru, uBlock Origin filtre listeleri</string>
     <string name="pref_cosmetic">Kozmetik filtreleme</string>

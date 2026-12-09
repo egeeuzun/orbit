@@ -54,6 +54,47 @@ class SettingsActivity : AppCompatActivity() {
         controller.isAppearanceLightNavigationBars = !isNight
     }
 
+    private val homeBackgroundPicker = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val app = applicationContext
+        Thread({
+            val ok = com.orbit.browser.data.HomeBackground.import(app, uri)
+            runOnUiThread {
+                if (ok) {
+                    prefs.homeBackgroundStamp = System.currentTimeMillis()
+                    if (!isFinishing) build()
+                } else {
+                    toast(getString(R.string.home_background_failed))
+                }
+            }
+        }, "home-bg-import").start()
+    }
+
+    private fun chooseHomeBackground() {
+        if (prefs.homeBackgroundStamp == 0L) {
+            homeBackgroundPicker.launch("image/*")
+            return
+        }
+        val options = arrayOf(
+            getString(R.string.home_background_pick),
+            getString(R.string.home_background_remove)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_home_background)
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    homeBackgroundPicker.launch("image/*")
+                } else {
+                    com.orbit.browser.data.HomeBackground.clear(this)
+                    prefs.homeBackgroundStamp = 0L
+                    build()
+                }
+            }
+            .show()
+    }
+
     private fun build() {
         val c = binding.settingsContainer
         c.removeAllViews()
@@ -66,6 +107,10 @@ class SettingsActivity : AppCompatActivity() {
             prefs.searchSuggestions
         ) { prefs.searchSuggestions = it }
         action(getString(R.string.home_page), homePageSummary()) { editHomePage() }
+        action(
+            getString(R.string.pref_home_background),
+            getString(if (prefs.homeBackgroundStamp != 0L) R.string.home_background_custom else R.string.home_background_none)
+        ) { chooseHomeBackground() }
         switch(
             getString(R.string.pref_restore_tabs),
             getString(R.string.pref_restore_tabs_sum),

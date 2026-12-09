@@ -71,6 +71,88 @@ class HomeView @JvmOverloads constructor(
         binding.homeQr.setOnClickListener { onQrClick?.invoke() }
     }
 
+    // ---------------------------------------------------------- arka plan fotoğrafı
+
+    /** Çizilen fotoğraf ve hangi sürümden çözüldüğü. */
+    private var bgBitmap: android.graphics.Bitmap? = null
+    private var bgStamp = 0L
+    private var bgLoading = 0L
+    private val bgMatrix = android.graphics.Matrix()
+    private val bgPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+
+    /** Yazılar okunsun diye fotoğrafın üstüne yüzey renginde yarı saydam katman. */
+    private val bgScrim: Int = androidx.core.graphics.ColorUtils.setAlphaComponent(
+        com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorSurface
+        ), 150
+    )
+
+    /**
+     * Ayardaki fotoğrafı (değiştiyse) arka planda çözer. Görünmüyorken ya da
+     * boyutu henüz yokken bir şey yapmaz; [onVisibilityChanged] ve
+     * [onSizeChanged] tekrar çağırır.
+     */
+    private fun updateBackground() {
+        val stamp = prefs.homeBackgroundStamp
+        if (stamp == 0L) {
+            if (bgBitmap != null) { bgBitmap = null; bgStamp = 0L; invalidate() }
+            return
+        }
+        if (stamp == bgStamp && bgBitmap != null) return
+        if (visibility != View.VISIBLE || width == 0 || height == 0 || bgLoading == stamp) return
+        bgLoading = stamp
+        // Ekranın yarı çözünürlüğü yeter: üstünde katman var, bellek dörtte bir.
+        val w = width / 2
+        val h = height / 2
+        val app = context.applicationContext
+        Thread({
+            val bmp = com.orbit.browser.data.HomeBackground.load(app, w, h)
+            post {
+                if (bgLoading == stamp) bgLoading = 0L
+                if (prefs.homeBackgroundStamp != stamp || visibility != View.VISIBLE) return@post
+                bgBitmap = bmp
+                bgStamp = stamp
+                updateBgMatrix()
+                invalidate()
+            }
+        }, "home-bg").start()
+    }
+
+    /** Ekranı tamamen kaplayacak şekilde ortadan kırpar (centerCrop). */
+    private fun updateBgMatrix() {
+        val b = bgBitmap ?: return
+        if (width == 0 || height == 0) return
+        val scale = maxOf(width.toFloat() / b.width, height.toFloat() / b.height)
+        bgMatrix.setScale(scale, scale)
+        bgMatrix.postTranslate((width - b.width * scale) / 2f, (height - b.height * scale) / 2f)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateBgMatrix()
+        updateBackground()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView !== this) return
+        if (visibility == View.VISIBLE) {
+            updateBackground()
+        } else if (bgBitmap != null) {
+            // Sayfa açıkken fotoğraf bellekte durmasın; geri dönünce yeniden çözülür.
+            bgBitmap = null
+            bgStamp = 0L
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        bgBitmap?.let {
+            canvas.drawBitmap(it, bgMatrix, bgPaint)
+            canvas.drawColor(bgScrim)
+        }
+        super.dispatchDraw(canvas)
+    }
+
     /** Motor durumu satırı; boşsa yerine "geçmiş yok" metni gösterilir. */
     private var status: String = ""
 
@@ -95,6 +177,7 @@ class HomeView @JvmOverloads constructor(
      * beklememeli.
      */
     fun refresh(db: BrowserDb) {
+        updateBackground()
         val pinned = prefs.pinnedShortcuts
         val hidden = prefs.hiddenShortcutHosts
         val pinnedHosts = HashSet<String>(pinned.size * 2)
