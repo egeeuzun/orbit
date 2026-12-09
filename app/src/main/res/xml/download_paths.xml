@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 5–9'da indirilen dosyalar (Download/) diğer uygulamalarda açılırken. -->
+<paths>
+    <external-path name="downloads" path="Download/" />
+</paths>

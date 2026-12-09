@@ -139,6 +139,19 @@ class Prefs(context: Context) {
             sp.edit { putInt(KEY_BLOCK_LEVEL, v) }
         }
 
+    /**
+     * Orbit'in kendi çok bağlantılı indirme yöneticisi; kapalıysa sistemin
+     * DownloadManager'ı kullanılır.
+     */
+    var builtinDownloader: Boolean
+        get() = sp.getBoolean(KEY_BUILTIN_DL, true)
+        set(v) = sp.edit { putBoolean(KEY_BUILTIN_DL, v) }
+
+    /** İndirme başına en çok bağlantı (parça) sayısı. */
+    var downloadConnections: Int
+        get() = sp.getInt(KEY_DL_CONNECTIONS, 4).coerceIn(1, 16)
+        set(v) = sp.edit { putInt(KEY_DL_CONNECTIONS, v) }
+
     /** WebRTC'yi tamamen kapatır (yerel / VPN dışı IP sızıntısı). */
     var blockWebRtc: Boolean
         get() = sp.getBoolean(KEY_WEBRTC, false)
@@ -591,6 +604,8 @@ class Prefs(context: Context) {
         private const val KEY_GENERIC_COSMETIC = "generic_cosmetic"
         private const val KEY_BLOCK_LEVEL = "block_level"
         private const val KEY_WEBRTC = "block_webrtc"
+        private const val KEY_BUILTIN_DL = "builtin_downloader"
+        private const val KEY_DL_CONNECTIONS = "download_connections"
         const val BLOCK_STANDARD = 0
         const val BLOCK_STRICT = 1
         private const val KEY_LISTS = "lists"

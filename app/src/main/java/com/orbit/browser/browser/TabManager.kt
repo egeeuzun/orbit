@@ -329,6 +329,36 @@ class TabManager(
     var onTabClosed: ((Tab) -> Unit)? = null
 
     /** Sekmenin yüklenmeyi bekleyen (canlı WebView'i olmayan) bir sayfası var mı? */
+    /**
+     * Sekmede indirme başladı. Chrome gibi: adres çubuğu önceki sayfaya
+     * döner; sekmede hiç sayfa yoksa (indirme için açılmış yeni sekme,
+     * dış uygulamadan gelen bağlantı, geri yüklenen indirme adresi)
+     * sekme kapanır ya da başlangıç ekranından geldiyse oraya döner.
+     * Sekme değiştiyse true.
+     */
+    fun onDownloadStarted(tab: Tab): Boolean {
+        if (tab !in _tabs) return false
+        tab.pendingUrl = null
+        val web = tab.webView
+        val list = runCatching { web?.copyBackForwardList() }.getOrNull()
+        val hasPage = list != null && (0 until list.size).any {
+            val u = list.getItemAtIndex(it)?.url
+            u != null && u != BLANK
+        }
+        if (hasPage || tab.pageUrl.isNotEmpty() && tab.pageUrl != BLANK) return false
+        if (tab.fromHome || (_tabs.size == 1 && tab.opener == null)) {
+            tab.fromHome = false
+            tab.isHome = true
+            tab.pageUrl = ""
+            tab.title = ""
+            // Başlangıç ekranının taşıyıcısı boş belge.
+            web?.loadUrl(BLANK)
+            return true
+        }
+        close(tab)
+        return true
+    }
+
     fun isDormant(tab: Tab): Boolean = !tab.isLive && !idleHome(tab)
 
     /**
@@ -453,6 +483,7 @@ class TabManager(
 
     fun loadInCurrent(url: String) {
         val tab = current ?: newTab(url)
+        tab.fromHome = tab.isHome && url != Prefs.HOME_URL
         tab.isHome = url == Prefs.HOME_URL
         val target = if (tab.isHome) BLANK else url
         if (tab.isHome) tab.pageUrl = ""

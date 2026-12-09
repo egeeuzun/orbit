@@ -273,4 +273,33 @@
     <string name="cookies_view">Görüntüle</string>
     <string name="cookies_empty">Bu sitenin çerezi yok.</string>
     <string name="cookies_delete">%1$s çerezini sil</string>
+    <string name="downloads_title">İndirmeler</string>
+    <string name="downloads_empty">Henüz indirme yok</string>
+    <string name="downloads_channel">Süren indirmeler</string>
+    <string name="downloads_done_channel">Biten indirmeler</string>
+    <string name="downloads_clear_finished">Bitenleri temizle</string>
+    <plurals name="downloads_active">
+        <item quantity="one">%d indirme</item>
+        <item quantity="other">%d indirme</item>
+    </plurals>
+    <plurals name="download_connections">
+        <item quantity="one">%d bağlantı</item>
+        <item quantity="other">%d bağlantı</item>
+    </plurals>
+    <string name="download_pause_all">Tümünü duraklat</string>
+    <string name="download_pause">Duraklat</string>
+    <string name="download_resume">Sürdür</string>
+    <string name="download_complete">İndirme tamamlandı</string>
+    <string name="download_failed">İndirme başarısız</string>
+    <string name="download_state_starting">Başlıyor…</string>
+    <string name="download_state_paused">Duraklatıldı</string>
+    <string name="download_state_canceled">İptal edildi</string>
+    <string name="download_file_missing">Dosya artık yok</string>
+    <string name="download_no_app">Bu dosyayı açabilecek uygulama yok</string>
+    <string name="download_remove_from_list">Listeden kaldır</string>
+    <string name="download_delete_file">Dosyayı sil</string>
+    <string name="settings_downloads">İndirmeler</string>
+    <string name="pref_builtin_downloader">Orbit indirme yöneticisi</string>
+    <string name="pref_builtin_downloader_sum">Birden çok bağlantıyla daha hızlı indirme, duraklatıp sürdürme. Kapatırsanız sistemin indirme yöneticisi kullanılır.</string>
+    <string name="pref_download_connections">İndirme başına bağlantı</string>
 </resources>

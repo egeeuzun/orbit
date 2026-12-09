@@ -75,6 +75,12 @@ class Tab(val id: Long, val incognito: Boolean) {
     /** Başlangıç ekranı gösteriliyor; WebView boş bir belge tutar. */
     var isHome: Boolean = false
 
+    /**
+     * Adres başlangıç ekranından girildi: yüklenen adres indirme çıkarsa
+     * sekme kapanmaz, başlangıç ekranına döner (Chrome'daki gibi).
+     */
+    var fromHome: Boolean = false
+
     /** Bu sayfanın ana bilgisayar bazında istek özeti ("Ağ istekleri" paneli). */
     val requests = RequestLog()
 

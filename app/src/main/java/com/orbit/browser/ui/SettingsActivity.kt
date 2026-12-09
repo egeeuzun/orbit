@@ -125,6 +125,21 @@ class SettingsActivity : AppCompatActivity() {
             toast(getString(R.string.data_cleared))
         }
 
+        header(R.string.settings_downloads)
+        switch(
+            getString(R.string.pref_builtin_downloader), getString(R.string.pref_builtin_downloader_sum),
+            prefs.builtinDownloader
+        ) { prefs.builtinDownloader = it; build() }
+        if (prefs.builtinDownloader) {
+            action(
+                getString(R.string.pref_download_connections),
+                prefs.downloadConnections.toString()
+            ) { chooseDownloadConnections() }
+        }
+        action(getString(R.string.downloads_title), null) {
+            startActivity(android.content.Intent(this, DownloadsActivity::class.java))
+        }
+
         header(R.string.settings_performance)
         action(getString(R.string.pref_live_tabs), getString(R.string.pref_live_tabs_sum)) {
             chooseLiveTabs()
@@ -494,6 +509,19 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options, values.indexOf(prefs.blockingLevel).coerceAtLeast(0)) { dialog, which ->
                 prefs.blockingLevel = values[which]
                 dialog.dismiss()
+                build()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseDownloadConnections() {
+        val options = arrayOf("1", "2", "4", "8")
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_download_connections)
+            .setSingleChoiceItems(options, options.indexOf(prefs.downloadConnections.toString()).coerceAtLeast(0)) { d, which ->
+                prefs.downloadConnections = options[which].toInt()
+                d.dismiss()
                 build()
             }
             .setNegativeButton(R.string.cancel, null)

@@ -63,6 +63,23 @@ class MainActivity : AppCompatActivity(),
     /** Sitelerin kamera / mikrofon / konum istekleri (bkz. [PermissionPrompter]). */
     private val permissionPrompter = PermissionPrompter(this)
 
+    /** Depolama izni beklenirken bekleyen indirme (Android 6–9). */
+    private var pendingDownload: (() -> Unit)? = null
+    private val storagePermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val run = pendingDownload
+        pendingDownload = null
+        if (run == null) return@registerForActivityResult
+        if (granted) {
+            run()
+        } else {
+            // İzin yok: bu indirme sistem yöneticisiyle yapılır.
+            val saved = prefs.builtinDownloader
+            prefs.builtinDownloader = false
+            try { run() } finally { prefs.builtinDownloader = saved }
+        }
+    }
     private lateinit var adblock: AdblockService
     private lateinit var db: BrowserDb
     private lateinit var tabs: TabManager
@@ -1147,6 +1164,7 @@ class MainActivity : AppCompatActivity(),
             ),
             MenuSheet.Item(ID_BOOKMARKS, R.drawable.ic_bookmark, getString(R.string.bookmarks)),
             MenuSheet.Item(ID_HISTORY, R.drawable.ic_history, getString(R.string.history)),
+            MenuSheet.Item(ID_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title)),
             MenuSheet.Item(
                 ID_ZOOM, R.drawable.ic_zoom_in, getString(R.string.zoom),
                 enabled = hasPage && web != null,
@@ -1208,6 +1226,7 @@ class MainActivity : AppCompatActivity(),
                 }
                 ID_BOOKMARKS -> openList(ListActivity.MODE_BOOKMARKS)
                 ID_HISTORY -> openList(ListActivity.MODE_HISTORY)
+                ID_DOWNLOADS -> startActivity(Intent(this, DownloadsActivity::class.java))
                 ID_FIND -> showFindDialog()
                 ID_TRANSLATE -> showTranslateSheet()
                 ID_ADD_HOME -> addToHomeScreen()
@@ -2066,19 +2085,44 @@ class MainActivity : AppCompatActivity(),
         contentDisposition: String?,
         mimeType: String?,
         size: Long,
-        source: com.orbit.browser.browser.OrbitWebView
+        source: com.orbit.browser.browser.OrbitWebView,
+        referer: String? = source.url
     ) {
+        // Android 6–9: Orbit'in yöneticisi İndirilenler'e yazmak için izin ister;
+        // verilmezse indirme sistem yöneticisine düşer.
+        if (prefs.builtinDownloader && !com.orbit.browser.download.DownloadTarget.canWrite(this) &&
+            android.os.Build.VERSION.SDK_INT in 23..28 &&
+            android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED
+        ) {
+            pendingDownload = { startDownload(url, userAgent, contentDisposition, mimeType, size, source, referer) }
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         try {
             // Çerez indirmeyi başlatan sekmenin kendi profilinden alınır.
             DownloadHelper.enqueue(
                 this, url, userAgent, contentDisposition, mimeType, size,
                 cookies = source.cookies,
-                referer = source.url
+                referer = referer
             )
             toast(getString(R.string.download_started))
         } catch (t: Throwable) {
             toast(t.message ?: "İndirme başarısız")
         }
+        // Chrome gibi: indirme için açılmış boş sekme kapanır, adres çubuğu
+        // önceki sayfaya döner. WebView kendi geri çağrısında yok edilmesin
+        // diye bir tur sonra.
+        val tab = tabs.tabs.firstOrNull { it.webView === source } ?: return
+        binding.webContainer.post {
+            if (isFinishing) return@post
+            tabs.onDownloadStarted(tab)
+            refreshChromeNow()
+        }
+    }
+
+    override fun onFileNavigation(tab: Tab, view: android.webkit.WebView, url: String, referer: String?) {
+        val web = view as? com.orbit.browser.browser.OrbitWebView ?: return
+        startDownload(url, null, null, null, -1, web, referer)
     }
 
     private fun hideSystemBars() {
@@ -2148,6 +2192,7 @@ class MainActivity : AppCompatActivity(),
         const val ID_ADD_HOME = 13
         const val ID_PRINT = 14
         const val ID_ZOOM = 15
+        const val ID_DOWNLOADS = 16
     }
 
     // ------------------------------------------------------------ site izinleri

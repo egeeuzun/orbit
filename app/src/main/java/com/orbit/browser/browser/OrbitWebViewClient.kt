@@ -46,6 +46,18 @@ class OrbitWebViewClient(
 
         /** Ana belgenin sertifikası doğrulanamadı; sayfa açılmadı. */
         fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {}
+
+        /**
+         * Ana çerçeve bir dosya adresine gidiyor ve indirme olarak ele
+         * alındı (gezinme iptal). Ana iş parçacığında çağrılır.
+         */
+        fun onFileNavigation(tab: Tab, view: WebView, url: String, referer: String?) {
+            DownloadHelper.enqueue(
+                view.context, url, null, null, null, -1,
+                cookies = (view as? OrbitWebView)?.cookies,
+                referer = referer
+            )
+        }
     }
 
     /** Son kozmetik enjeksiyonun adresi ve hazırlanmış betiği (ana iş parçacığı). */
@@ -103,16 +115,16 @@ class OrbitWebViewClient(
             // WebView'in bu gezinme için hesapladığı başlıktan alınır.
             val referer = request.requestHeaders
                 ?.entries?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
-            DownloadHelper.enqueue(
-                context, request.url.toString(), null, null, null, -1,
-                cookies = (view as? OrbitWebView)?.cookies,
-                referer = referer
-            )
+            val fileUrl = request.url.toString()
+            view.post { callbacks.onFileNavigation(tab, view, fileUrl, referer) }
+            // 204: Chromium gezinmeyi işlemez; sekme önceki sayfada kalır.
+            // Eskiden 200 + boş gövde, adresi dosya olan boş bir sayfa
+            // açıyordu; oturum geri yüklenince indirme yeniden başlıyordu.
             return WebResourceResponse(
                 "application/octet-stream",
                 "utf-8",
-                200,
-                "OK",
+                204,
+                "No Content",
                 null,
                 java.io.ByteArrayInputStream(ByteArray(0))
             )

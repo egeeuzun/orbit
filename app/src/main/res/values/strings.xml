@@ -293,4 +293,33 @@
     <string name="cookies_view">View</string>
     <string name="cookies_empty">This site has no cookies.</string>
     <string name="cookies_delete">Delete cookie %1$s</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="downloads_channel">Downloads in progress</string>
+    <string name="downloads_done_channel">Finished downloads</string>
+    <string name="downloads_clear_finished">Clear finished</string>
+    <plurals name="downloads_active">
+        <item quantity="one">%d download</item>
+        <item quantity="other">%d downloads</item>
+    </plurals>
+    <plurals name="download_connections">
+        <item quantity="one">%d connection</item>
+        <item quantity="other">%d connections</item>
+    </plurals>
+    <string name="download_pause_all">Pause all</string>
+    <string name="download_pause">Pause</string>
+    <string name="download_resume">Resume</string>
+    <string name="download_complete">Download complete</string>
+    <string name="download_failed">Download failed</string>
+    <string name="download_state_starting">Starting…</string>
+    <string name="download_state_paused">Paused</string>
+    <string name="download_state_canceled">Canceled</string>
+    <string name="download_file_missing">The file no longer exists</string>
+    <string name="download_no_app">No app can open this file</string>
+    <string name="download_remove_from_list">Remove from list</string>
+    <string name="download_delete_file">Delete file</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="pref_builtin_downloader">Orbit download manager</string>
+    <string name="pref_builtin_downloader_sum">Faster downloads over several connections, with pause and resume. Turn off to use the system download manager.</string>
+    <string name="pref_download_connections">Connections per download</string>
 </resources>

@@ -7,7 +7,11 @@ import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 
-/** Системный DownloadManager: общий путь скачивания для браузера и webapp-режима. */
+/**
+ * İndirmelerin tek giriş noktası (tarayıcı ve web uygulaması): Orbit'in kendi
+ * indirme yöneticisi ([com.orbit.browser.download.Downloads]) ya da sistemin
+ * DownloadManager'ı.
+ */
 object DownloadHelper {
 
     private var lastUrl: String? = null
@@ -42,18 +46,33 @@ object DownloadHelper {
             val seg = url.substringBefore('?').substringAfterLast('/')
             if (seg.contains('.') && !seg.contains("://") && seg.length > 4) seg else guess
         } else guess
+        val cookie = try {
+            cookies?.getCookie(url)?.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        }
+        val ref = refererFor(referer, url)
+
+        // Orbit'in kendi yöneticisi: çok bağlantılı, ROM'un DownloadManager'ına
+        // bağlı değil. Android 6–9'da depolama izni yoksa sistemine düşülür
+        // (izni MainActivity indirmeden önce ister).
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        if (com.orbit.browser.data.Prefs(context).builtinDownloader &&
+            (scheme == "http" || scheme == "https") &&
+            com.orbit.browser.download.DownloadTarget.canWrite(context)
+        ) {
+            com.orbit.browser.download.Downloads.start(context, url, name, mimeType, size, userAgent, cookie, ref)
+            return
+        }
+
         val request = DownloadManager.Request(Uri.parse(url)).apply {
             setMimeType(mimeType)
             setTitle(name)
             userAgent?.let { addRequestHeader("User-Agent", it) }
             // Oturum isteyen dosyalar (giriş arkasındaki ekler vb.) çerezsiz
             // DownloadManager isteğinde giriş sayfasına düşüyordu.
-            try {
-                cookies?.getCookie(url)?.takeIf { it.isNotEmpty() }
-                    ?.let { addRequestHeader("Cookie", it) }
-            } catch (_: Throwable) {
-            }
-            refererFor(referer, url)?.let { addRequestHeader("Referer", it) }
+            cookie?.let { addRequestHeader("Cookie", it) }
+            ref?.let { addRequestHeader("Referer", it) }
             setNotificationVisibility(
                 DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
             )

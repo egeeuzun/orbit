@@ -11,6 +11,8 @@
     <!-- Arka planda radyo/medya çalarken sürecin foreground kalması için -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Orbit indirme yöneticisi indirme sürerken ön planda kalır. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Sitelerin kamera / mikrofon / konum istekleri: yalnızca kullanıcı bir
@@ -117,6 +119,30 @@
             android:name=".media.MediaKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+
+        <!-- Orbit indirme yöneticisi -->
+        <activity
+            android:name=".ui.DownloadsActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/downloads_title" />
+
+        <service
+            android:name=".download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Android 5–9: indirilen dosyayı diğer uygulamalarda açmak için. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.downloads"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/download_paths" />
+        </provider>
 
         <!-- WebView'in Chromium metrik toplama/yükleme işini kapatır (CPU, disk,
              ağ ve gizlilik). -->
