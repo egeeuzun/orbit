@@ -1666,7 +1666,31 @@ class MainActivity : AppCompatActivity(),
             onShield = { showShieldDialog() },
             permissions = permissionPrompter.store,
             incognito = tab.incognito,
+            siteData = siteDataActions(tab, host)
         ).show()
+    }
+
+    /** Kilit menüsündeki "Çerezler ve site verileri" bölümünün işlemleri. */
+    private fun siteDataActions(tab: Tab, host: String): SiteInfoSheet.SiteDataActions? {
+        if (host.isEmpty() || tab.isHome) return null
+        val web = tab.webView
+        val cookies = com.orbit.browser.data.SiteData.cookiesFor(web)
+        val site = UrlUtils.site(host)
+        return SiteInfoSheet.SiteDataActions(
+            cookieCount = com.orbit.browser.data.SiteData.cookieCount(host, cookies),
+            onClear = {
+                if (!com.orbit.browser.data.SiteData.fullSiteClear) {
+                    web?.evaluateJavascript(com.orbit.browser.data.SiteData.CLEAR_PAGE_STORAGE_JS, null)
+                }
+                com.orbit.browser.data.SiteData.clear(
+                    host, cookies, com.orbit.browser.data.SiteData.storageFor(web)
+                ) {
+                    toast(getString(R.string.site_data_cleared, site))
+                    tab.webView?.reload()
+                }
+            },
+            onView = { update -> CookieListSheet(this, host, cookies, update).show() }
+        )
     }
 
     /**

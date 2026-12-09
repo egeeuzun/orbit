@@ -280,4 +280,17 @@
     <string name="block_level_strict_sum">Strict: also blocks the site\'s own ads and trackers; some sites may break</string>
     <string name="pref_webrtc">Block WebRTC</string>
     <string name="pref_webrtc_sum">Prevents sites from seeing your local or real IP address through WebRTC. Video calls in the browser will not work.</string>
+    <string name="site_data_title">Cookies and site data</string>
+    <string name="site_data_clear">Clear</string>
+    <string name="site_data_clear_title">Clear data for %1$s?</string>
+    <string name="site_data_clear_message">You will be signed out of this site and its saved data will be deleted. The page will reload.</string>
+    <string name="site_data_cleared">Cookies and data for %1$s cleared</string>
+    <plurals name="site_data_cookies">
+        <item quantity="one">%d cookie stored</item>
+        <item quantity="other">%d cookies stored</item>
+    </plurals>
+    <string name="cookies_title">Cookies</string>
+    <string name="cookies_view">View</string>
+    <string name="cookies_empty">This site has no cookies.</string>
+    <string name="cookies_delete">Delete cookie %1$s</string>
 </resources>

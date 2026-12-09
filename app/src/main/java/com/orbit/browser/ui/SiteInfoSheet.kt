@@ -36,9 +36,18 @@ class SiteInfoSheet(
     /** Doluysa "İzinler" bölümü gösterilir (kamera, mikrofon, konum...). */
     private val permissions: com.orbit.browser.data.SitePermissions? = null,
     private val incognito: Boolean = false,
+    /** Doluysa "Çerezler ve site verileri" bölümü gösterilir. */
+    private val siteData: SiteDataActions? = null
 ) {
 
     enum class Security { SECURE, NOT_SECURE, CERT_ERROR }
+
+    class SiteDataActions(
+        val cookieCount: Int,
+        val onClear: () -> Unit,
+        /** Çerez listesini açar; kalan sayı değişince [update] çağrılır. */
+        val onView: (update: (Int) -> Unit) -> Unit
+    )
 
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -122,6 +131,8 @@ class SiteInfoSheet(
         }
 
         if (permissions != null && host.isNotEmpty()) addPermissions(root, permissions, onSurface, onVariant, primary)
+        siteData?.let { addSiteData(root, dialog, it, onSurface, onVariant, primary) }
+
         if (onShield != null) {
             root.addView(text(context.getString(R.string.shield_title), 15f, primary, bold = true).apply {
                 setPadding(0, dp(12), 0, dp(12))
@@ -210,6 +221,70 @@ class SiteInfoSheet(
         refreshReset()
         root.addView(hint)
         root.addView(reset)
+    }
+
+    /**
+     * Çerezler ve site verileri (Chrome/Firefox'ta da kilidin altında):
+     * çerez sayısı, listeyi açan "Görüntüle" ve "Temizle".
+     */
+    private fun addSiteData(
+        root: LinearLayout,
+        dialog: BottomSheetDialog,
+        data: SiteDataActions,
+        onSurface: Int,
+        onVariant: Int,
+        primary: Int
+    ) {
+        root.addView(text(context.getString(R.string.site_data_title), 12f, onVariant, bold = true).apply {
+            setPadding(0, dp(18), 0, dp(2))
+        })
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val count = text("", 15f, onSurface).apply { setPadding(0, dp(8), 0, dp(8)) }
+        fun showCount(n: Int) {
+            val label = context.resources.getQuantityString(R.plurals.site_data_cookies, n, n)
+            if (n == 0) {
+                count.text = label
+                count.setOnClickListener(null)
+                count.isClickable = false
+                count.background = null
+                return
+            }
+            val view = context.getString(R.string.cookies_view)
+            count.text = android.text.SpannableString("$label · $view").apply {
+                setSpan(
+                    android.text.style.ForegroundColorSpan(primary),
+                    length - view.length, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            count.background = selectable()
+            count.setOnClickListener { data.onView(::showCount) }
+        }
+        showCount(data.cookieCount)
+        row.addView(count, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(com.google.android.material.button.MaterialButton(
+            context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            setText(R.string.site_data_clear)
+            setOnClickListener {
+                // Chrome gibi onay: girişler ve site ayarları silinir, geri alınamaz.
+                androidx.appcompat.app.AlertDialog.Builder(context)
+                    .setTitle(context.getString(R.string.site_data_clear_title, com.orbit.browser.util.UrlUtils.site(host)))
+                    .setMessage(R.string.site_data_clear_message)
+                    .setPositiveButton(R.string.site_data_clear) { _, _ ->
+                        dialog.dismiss()
+                        data.onClear()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(12)
+        })
+        root.addView(row)
     }
 
     private fun text(s: String, sizeSp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
