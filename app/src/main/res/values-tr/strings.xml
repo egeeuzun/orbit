@@ -27,6 +27,11 @@
     <string name="history">Geçmiş</string>
     <string name="share">Paylaş</string>
     <string name="print_page">Sayfayı yazdır</string>
+    <string name="view_source">Sayfa kaynağını görüntüle</string>
+    <string name="devtools">Geliştirici araçları</string>
+    <string name="source_failed">Sayfa kaynağı yüklenemedi: %1$s</string>
+    <string name="source_truncated">Kaynak %1$d MB\'tan büyük; yalnızca başı gösteriliyor.</string>
+    <string name="devtools_failed">Bu sayfada geliştirici araçları açılamadı</string>
     <string name="print_job_title">%1$s — %2$s</string>
     <string name="print_failed">Yazdırma başlatılamadı</string>
     <string name="find_in_page">Sayfada bul</string>
@@ -193,6 +198,8 @@
     <string name="about_lib_adblock_desc">Brave Software tarafından geliştirilen C++/Rust JNI yüksek hızlı engelleme motoru.</string>
     <string name="about_lib_ubo_title">uBlock Origin Filtre Listeleri (GPLv3)</string>
     <string name="about_lib_ubo_desc">Raymond Hill (gorhill) ve topluluk tarafından geliştirilen uBO filtre listeleri.</string>
+    <string name="about_lib_eruda_title">Eruda (MIT)</string>
+    <string name="about_lib_eruda_desc">liriliri tarafından geliştirilen sayfa içi geliştirici araçları (konsol, öğeler, ağ).</string>
     <string name="about_lib_androidx_title">AndroidX &amp; Jetpack Kütüphaneleri (Apache 2.0)</string>
     <string name="about_lib_androidx_desc">Google AndroidX Core-KTX, AppCompat, RecyclerView, WebKit ve Lifecycle kütüphaneleri.</string>
     <string name="about_lib_material_title">Google Material Components (Apache 2.0)</string>

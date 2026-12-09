@@ -132,6 +132,13 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             tools:node="remove" />
 
+        <!-- Sayfa kaynağını görüntüle -->
+        <activity
+            android:name=".ui.SourceActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/view_source" />
+
         <!-- Orbit indirme yöneticisi -->
         <activity
             android:name=".ui.DownloadsActivity"

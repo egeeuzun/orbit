@@ -27,6 +27,11 @@
     <string name="history">History</string>
     <string name="share">Share</string>
     <string name="print_page">Print page</string>
+    <string name="view_source">View page source</string>
+    <string name="devtools">Developer tools</string>
+    <string name="source_failed">Couldn\'t load page source: %1$s</string>
+    <string name="source_truncated">Source is larger than %1$d MB; only the beginning is shown.</string>
+    <string name="devtools_failed">Couldn\'t open developer tools on this page</string>
     <string name="print_job_title">%1$s — %2$s</string>
     <string name="print_failed">Print could not be started</string>
     <string name="find_in_page">Find in page</string>
@@ -213,6 +218,8 @@
     <string name="about_lib_adblock_desc">High-speed C++/Rust JNI adblock engine by Brave Software.</string>
     <string name="about_lib_ubo_title">uBlock Origin Filter Lists (GPLv3)</string>
     <string name="about_lib_ubo_desc">Community filter lists by Raymond Hill (gorhill) and contributors.</string>
+    <string name="about_lib_eruda_title">Eruda (MIT)</string>
+    <string name="about_lib_eruda_desc">In-page developer tools (console, elements, network) by liriliri.</string>
     <string name="about_lib_androidx_title">AndroidX &amp; Jetpack Libraries (Apache 2.0)</string>
     <string name="about_lib_androidx_desc">Core-KTX, AppCompat, RecyclerView, WebKit, Lifecycle by Google.</string>
     <string name="about_lib_material_title">Google Material Components (Apache 2.0)</string>

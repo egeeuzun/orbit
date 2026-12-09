@@ -1251,6 +1251,14 @@ class MainActivity : AppCompatActivity(),
                 ID_PRINT, R.drawable.ic_print, getString(R.string.print_page),
                 enabled = hasPage && web != null
             ),
+            MenuSheet.Item(
+                ID_VIEW_SOURCE, R.drawable.ic_code, getString(R.string.view_source),
+                enabled = hasPage && UrlUtils.isHttp(url)
+            ),
+            MenuSheet.Item(
+                ID_DEVTOOLS, R.drawable.ic_devtools, getString(R.string.devtools),
+                enabled = hasPage && web != null
+            ),
             MenuSheet.Item(ID_SETTINGS, R.drawable.ic_settings, getString(R.string.settings)),
             MenuSheet.Item(ID_EXIT, R.drawable.ic_exit, getString(R.string.exit))
         )
@@ -1293,6 +1301,13 @@ class MainActivity : AppCompatActivity(),
                 }
                 ID_SHARE -> shareUrl(url, tab?.title)
                 ID_PRINT -> web?.let { printPage(it, tab?.title, url) }
+                ID_VIEW_SOURCE -> startActivity(
+                    Intent(this, SourceActivity::class.java)
+                        .putExtra(SourceActivity.EXTRA_URL, url)
+                        .putExtra(SourceActivity.EXTRA_UA, web?.settings?.userAgentString)
+                        .putExtra(SourceActivity.EXTRA_INCOGNITO, tab?.incognito == true)
+                )
+                ID_DEVTOOLS -> web?.let { openDevTools(it) }
                 ID_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
                 ID_EXIT -> finish()
             }
@@ -1556,6 +1571,58 @@ class MainActivity : AppCompatActivity(),
         }
         prefs.pinnedShortcuts = list
         binding.homeView.refresh(db)
+    }
+
+    // ------------------------------------------------------------------ geliştirici araçları
+
+    /**
+     * WebView'ın Chrome DevTools arayüzü cihazda açılamıyor (yalnızca
+     * bilgisayardan chrome://inspect). Onun yerine uygulamaya gömülü Eruda
+     * (assets/eruda, MIT) sayfaya enjekte edilir: konsol, öğeler, ağ, kaynaklar.
+     * Betik CDN'den değil APK'dan okunur; ~500 KB olduğu için bellekte tutulmaz,
+     * her açılışta okunur. Sayfada zaten varsa yalnızca paneli açar.
+     *
+     * Sayfa AMD/CommonJS yükleyicisi kullanıyorsa (`define`, `module`) Eruda'nın
+     * UMD sarmalayıcısı kendini oraya kaydedip `window.eruda`yı boş bırakırdı;
+     * bu adlar sarmalayıcının içinde gölgelenir.
+     */
+    private fun openDevTools(web: WebView) {
+        web.evaluateJavascript("!!(window.eruda&&window.eruda._isInit)") { loaded ->
+            if (loaded == "true") {
+                web.evaluateJavascript("eruda.show()", null)
+                return@evaluateJavascript
+            }
+            Thread({
+                val src = runCatching {
+                    assets.open(ERUDA_ASSET).bufferedReader().use { it.readText() }
+                }.getOrNull()
+                runOnUiThread {
+                    if (src == null || isFinishing) return@runOnUiThread
+                    val script = "(function(define,module,exports){" + src +
+                        "\n;if(!window.eruda)return false;eruda.init();eruda.show();" +
+                        erudaFontFallback(src) + "return true;})()"
+                    web.evaluateJavascript(script) { ok ->
+                        if (ok != "true") toast(getString(R.string.devtools_failed))
+                    }
+                }
+            }, "eruda-load").start()
+        }
+    }
+
+    /**
+     * Eruda'nın ikon fontları CSS'te `data:` adresiyle tanımlı. Katı CSP'li
+     * sitelerde (GitHub gibi) `font-src` bunu engelliyor ve ikonlar kutucuk
+     * olarak görünüyor. Aynı fontlar `FontFace`e bayt olarak verilir: adres
+     * çekilmediği için CSP'ye takılmaz. Engel yoksa zararsız bir tekrar olur.
+     */
+    private fun erudaFontFallback(src: String): String {
+        val fonts = ERUDA_FONT_RE.findAll(src)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        if (fonts.isEmpty()) return ""
+        val list = fonts.entries.joinToString(",") { (family, b64) -> "[\"$family\",\"$b64\"]" }
+        return "try{[$list].forEach(function(f){var s=atob(f[1]),a=new Uint8Array(s.length);" +
+            "for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);var ff=new FontFace(f[0],a.buffer);" +
+            "document.fonts.add(ff);ff.load().catch(function(){})})}catch(e){}"
     }
 
     // ------------------------------------------------------------------ sayfada bul
@@ -2340,6 +2407,12 @@ class MainActivity : AppCompatActivity(),
         const val ID_ZOOM = 15
         const val ID_DOWNLOADS = 16
         const val ID_QR = 17
+        const val ID_VIEW_SOURCE = 18
+        const val ID_DEVTOOLS = 19
+        private const val ERUDA_ASSET = "eruda/eruda.js"
+        private val ERUDA_FONT_RE = Regex(
+            """@font-face\{font-family:([a-z-]+);src:url\(\\?'data:application/x-font-woff;charset=utf-8;base64,([A-Za-z0-9+/=]+)"""
+        )
     }
 
     // ------------------------------------------------------------ site izinleri
