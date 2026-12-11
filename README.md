@@ -1,19 +1,38 @@
-# 🚀 Orbit Browser
+<p align="center">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="Orbit icon">
+</p>
 
-**A high-performance, ultra-lightweight Android web browser built on Android System WebView, featuring an embedded Brave `adblock-rust` C++/Rust engine, uBlock Origin filter lists, multi-language page translation, and Material Design 3 UI.**
+<h1 align="center">Orbit</h1>
 
-Designed to run smoothly on devices with 1 GB RAM and fully compatible with newer Android versions.
+<p align="center">
+  <a href="https://github.com/egeeuzun/orbit/releases/latest"><img src="https://img.shields.io/github/v/release/egeeuzun/orbit?label=release" alt="Latest release"></a>
+  <a href="https://crates.io/crates/adblock"><img src="https://img.shields.io/badge/adblock--rust-0.13.6-orange" alt="adblock-rust 0.13.6"></a>
+  <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2021)-3DDC84" alt="Android 5.0+ (API 21)">
+  <img src="https://img.shields.io/badge/target%20SDK-36-3DDC84" alt="Target SDK 36">
+  <a href="#license"><img src="https://img.shields.io/badge/license-MPL--2.0-blue" alt="License MPL-2.0"></a>
+</p>
 
----
+| | |
+|---|---|
+| **Version** | 2.8 (version code 2800) |
+| **Ad blocking engine** | Brave [`adblock-rust`](https://github.com/brave/adblock-rust) 0.13.6, patched copy in `rust/adblock-jni/vendor/adblock` |
+| **Android** | 5.0 and newer (minSdk 21, targetSdk 36) |
+| **ABIs** | arm64-v8a, armeabi-v7a, x86_64, universal |
 
-## 📸 Screenshots
+A fast, lightweight Android browser built on the system WebView. Ad blocking runs in
+Brave's `adblock-rust` engine, compiled to a native library and called over JNI, with
+uBlock Origin and EasyList filter lists. It also translates pages in place and has a
+Material 3 interface with light and dark themes.
+
+Orbit is made to run smoothly on phones with 1 GB of RAM, and works on everything from
+Android 5.0 to the latest release.
+
+## Screenshots
 
 | Start page | Menu | Shield | Translate |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/start-page-2.8.png" width="200" alt="Start page with the Most Visited shortcut grid, dark theme"> | <img src="docs/screenshots/menu-2.8.png" width="200" alt="Browser menu with back, forward, bookmark and reload buttons above the menu items"> | <img src="docs/screenshots/shield-2.8.png" width="200" alt="Shield sheet on developer.mozilla.org with blocking level and network requests"> | <img src="docs/screenshots/translate-2.8.png" width="200" alt="Translate sheet on en.wikipedia.org"> |
-| Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far; the QR button scans a code. | Back, forward, bookmark and reload on top; zoom, find in page, downloads, QR scanner and page source below. | Per-site protection toggle, Standard or Strict blocking level, counts for the page and the install, and the network requests panel, served by the Brave `adblock-rust` engine. | Source language is auto-detected and the target language is yours to pick; the page keeps its layout and links. |
-
-### Tablet
+| Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far; the QR button scans a code. | Back, forward, bookmark and reload on top; zoom, find in page, downloads, QR scanner and page source below. | Per-site protection toggle, Standard or Strict blocking level, counts for the page and the install, and the network requests panel. | The source language is detected and the target is yours to pick; the page keeps its layout and links. |
 
 <img src="docs/screenshots/tablet-2.8.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape, dark theme: tab strip with the menu button, toolbar with back, forward, reload and home, developer.android.com open">
 
@@ -21,34 +40,30 @@ Galaxy Tab Pro 8.4 (SM-T320), landscape, dark theme. Tablets get a tab strip abo
 address bar with the **+** button right after the last tab and the ⋮ menu at the end, and a
 toolbar with back, forward, reload, home and bookmark buttons.
 
----
+## What's new in 2.8
 
-## 🆕 What's new in 2.8
-
-- **Site info and permissions** — tap the lock for the certificate, the site's cookies and
+- **Site info and permissions:** tap the lock for the certificate, the site's cookies and
   data, and its camera, microphone and location permissions. Passkeys work where WebView
   supports them.
-- **Stronger blocking options** — Standard or Strict blocking level, WebRTC blocking, DNT
+- **Stronger blocking options:** Standard or Strict blocking level, WebRTC blocking, DNT
   and GPC headers, and a network requests panel in the shield sheet.
-- **Built-in download manager** — several connections per download, pause and resume, and
+- **Built-in download manager:** several connections per download, pause and resume, and
   a Downloads screen.
-- **Import from other browsers** — bookmarks and history from Chrome, Brave, Edge and other
+- **Import from other browsers:** bookmarks and history from Chrome, Brave, Edge and other
   Chromium browsers or Firefox. Long-press an entry in Bookmarks or History to delete it.
 - **Site data screen** in Settings, and clearing data now asks first.
 - **QR code scanner**, Chrome-style **find in page**, per-site **page zoom**, **view page
   source** and built-in **Eruda** developer tools.
 - **Custom start screen photo**, **close all tabs**, site icons in the tab list, and a new
   toolbar on phones and tablets.
-- **Memory** — the number of live tabs follows the device's RAM, tabs come back after the
+- **Memory:** the number of live tabs follows the device's RAM, tabs come back after the
   system kills Orbit, and the ad blocking engine recovers from a damaged cache or an
   interrupted build. Ad blocking works again on Android 5–7.
 
-Full changelog, in Russian and English: [CHANGES.md](CHANGES.md) —
-[releases](https://github.com/egeeuzun/orbit/releases).
+The full changelog, in Russian and English, is in [CHANGES.md](CHANGES.md). Builds are on
+the [releases page](https://github.com/egeeuzun/orbit/releases).
 
----
-
-## 📥 Installing & Updates
+## Install
 
 Download the APK from the [latest release](https://github.com/egeeuzun/orbit/releases/latest):
 
@@ -61,7 +76,7 @@ Download the APK from the [latest release](https://github.com/egeeuzun/orbit/rel
 
 Each release includes `SHA256SUMS.txt` for checking the download.
 
-### Automatic update notifications with Obtainium
+### Update notifications with Obtainium
 
 Orbit doesn't check for updates by itself. To be notified when a new version comes out,
 use [Obtainium](https://github.com/ImranR98/Obtainium), which installs and updates apps
@@ -75,79 +90,109 @@ straight from their GitHub releases:
 Obtainium then checks the releases in the background, notifies you when a new version is
 published and installs it as an update over your current one.
 
----
+## Features
 
-## ✨ Features
+### Ad blocking
 
-### 🛡️ 1. Ad Blocking
-- **Embedded C++/Rust JNI Engine:** Powered by Brave Software's `adblock-rust` crate executing directly at native speed.
-- **30 Filter Lists:** uBlock Origin core, badware and privacy lists, EasyList and EasyPrivacy, AdGuard Base, Tracking, Mobile, Annoyances and Social, Fanboy's lists, cookie-notice lists, and per-language lists for Turkish, Russian, German, French, Spanish/Portuguese, Japanese, Dutch, Italian, Chinese, Polish, Indonesian and Korean. The global core plus Turkish and Russian are enabled by default; the rest are one tap away in Settings.
-- **Cosmetic Filtering:** Ad slots that survive network blocking are hidden by a document-start script, with optional generic filters.
-- **Live Blocking Stats:** The Shield item in the menu opens a bottom sheet showing blocked counts for the current page and for the lifetime of the install.
-- **Per-Site Protection Toggle:** Easily toggle adblocking ON/OFF for any website with a single tap (per-site allowlist).
-- **Popup Blocking:** `window.open` calls to domains the engine flags as popups are consumed instead of opening a window, with a short toast in their place.
+- Brave's `adblock-rust` 0.13.6 engine runs natively through a JNI bridge
+  (`rust/adblock-jni`).
+- 30 filter lists: uBlock Origin core, badware and privacy lists, EasyList and EasyPrivacy,
+  AdGuard Base, Tracking, Mobile, Annoyances and Social, Fanboy's lists, cookie notice lists,
+  and per-language lists for Turkish, Russian, German, French, Spanish/Portuguese, Japanese,
+  Dutch, Italian, Chinese, Polish, Indonesian and Korean. The global core plus Turkish and
+  Russian are on by default; the rest are one tap away in Settings.
+- Cosmetic filtering: ad slots that survive network blocking are hidden by a document-start
+  script, with optional generic filters.
+- The Shield item in the menu opens a sheet with blocked counts for the current page and for
+  the lifetime of the install.
+- Protection can be turned off per site with one tap.
+- `window.open` calls to domains the engine flags as popups are dropped instead of opening a
+  window, with a short toast in their place.
 
-### 🌐 2. Multi-Language Web Page Translation
-- **In-Page Translation:** Tap "Translate Page" from the overflow menu. The page stays where it is; only its text goes to Google's translation service and comes back into the page, so sites that block Google's translation proxy (such as Wikipedia) still translate.
-- **Layout and Links Kept:** Paragraphs are rebuilt in the translated word order, with the original links and inline elements moved into place rather than copied. Addresses, domains and e-mail addresses are left untranslated.
-- **Only What You Read:** Text on screen is translated first and the rest follows as you scroll, so memory use stays at the size of the visible text.
-- **Show Original** restores the page, and **Open in Google Translate** is still there as a fallback.
-- **Languages:** The source is taken from the page's declared language (or auto-detected); the target remembers your last choice and otherwise follows the system language (English, Turkish, German, French, Spanish, Russian, Arabic, Japanese, Chinese, Korean, Hindi and more).
+### Page translation
 
-### 🏠 3. Editable Start Page
-- **Most Visited grid** built from your history, with each site's favicon on the tile.
-- **Your own shortcuts:** the "+ Add" tile opens a small form (name optional, address required); long-press a shortcut you added to edit or remove it.
-- **Remove what you do not want:** long-press a shortcut that came from history to drop it from the grid. Your history is kept and the site stays gone even after you visit it again.
+- **Translate page** in the menu translates the page in place. Only its text goes to
+  Google's translation service and comes back, so sites that block Google's translation
+  proxy (such as Wikipedia) still translate.
+- Paragraphs are rebuilt in the translated word order, with the original links and inline
+  elements moved into place rather than copied. Addresses, domains and e-mail addresses are
+  left untranslated.
+- Text on screen is translated first and the rest follows as you scroll, so memory use stays
+  at the size of the visible text.
+- **Show original** restores the page, and **Open in Google Translate** is still there as a
+  fallback.
+- The source language comes from the page (or is detected); the target remembers your last
+  choice and otherwise follows the system language.
+
+### Start page
+
+- A Most Visited grid built from your history, with each site's favicon on the tile.
+- The **Add** tile opens a small form (name optional, address required); long-press a
+  shortcut you added to edit or remove it.
+- Long-press a shortcut that came from history to drop it from the grid. Your history is
+  kept and the site stays gone even after you visit it again.
 - **Reset home shortcuts** in Settings → Appearance brings everything back.
 - The grid widens with the screen: 4 columns on phones, 6 on wide screens, 8 on large tablets.
 
-### 📐 4. Phone, Tablet, Foldable and Landscape Layouts
-- **Tablet tab strip:** with the address bar on top on a 600 dp+ screen, tabs appear above it with favicons, a close button and a **+** right after the last tab; long-press **+** for a private tab. Tabs shrink to fit and scroll when they no longer do, and the strip follows rotation.
-- **Menu under its button:** with the address bar on top, the ⋮ menu drops down from the button instead of rising from the bottom of the screen.
-- **Readable width:** Settings and About are capped at 720 dp and centred on wide screens.
-- **Address bar position** is a setting: Automatic (top on tablets, bottom on phones), Always top, or Always bottom.
+### Phones, tablets, foldables and landscape
+
+- With the address bar on top on a 600 dp+ screen, tabs appear above it with favicons, a
+  close button and a **+** right after the last tab; long-press **+** for a private tab.
+  Tabs shrink to fit and scroll when they no longer do.
+- With the address bar on top, the ⋮ menu drops down from its button.
+- Settings and About are capped at 720 dp and centred on wide screens.
+- Address bar position is a setting: Automatic (top on tablets, bottom on phones), Always
+  top, or Always bottom.
 - Touch targets, address bar height and text size grow on wide screens.
-- Bottom sheets open fully expanded instead of a short peek you have to drag open.
-- Edge-to-edge layout with proper insets for the status bar, camera cutout, navigation bar and keyboard; insets are frozen during fullscreen video so the page does not jump.
+- Edge-to-edge layout with insets for the status bar, camera cutout, navigation bar and
+  keyboard; insets are frozen during fullscreen video so the page does not jump.
 
-### 🔊 5. Background Media Playback
-- Radio and video **keep playing when you leave the browser**.
-- A foreground notification with **Play / Pause / Stop** keeps the process alive, and a `MediaSession` wires up lock-screen controls plus headset and Bluetooth buttons.
-- The notification only appears when a page is actually playing audible sound, and Stop really stops playback.
+### Background media
 
-### 🔍 6. Dynamic Search Engine & Real-Time Suggestions
-- Google is set as default (switchable to DuckDuckGo, Bing, Yandex, Brave, Startpage).
-- Dynamic search bar hint automatically updates to reflect the chosen engine (*"Search with Google or type URL"*).
-- Optional real-time OpenSearch autocompletion in Settings; local history results appear immediately while online suggestions arrive separately.
+- Radio and video keep playing when you leave the browser.
+- A notification with Play, Pause and Stop keeps the process alive, and a `MediaSession`
+  handles lock screen controls and headset and Bluetooth buttons.
+- The notification only appears when a page is actually playing sound.
 
-### 🌙 7. Full Material 3 Light/Dark Theme & Web Darkening
-- Complete Material Design 3 Day/Night theme with synchronized status bar and navigation bar icon colors, applied consistently to sheets, dialogs and every screen.
-- **True black dark theme:** black background with neutral grey surfaces, no blue tint on raised surfaces; black pixels stay off on AMOLED screens.
-- **Independent Web Darkening:** Web pages are NOT forcibly darkened just because Dark Theme is on. Web darkening ("Darken sites") is an independent option in Settings > Appearance, and pages keep a white base until you turn it on.
+### Search
 
-### 🖨️ 8. Printing
-- Print the current page or save it as a PDF from the overflow menu, through the system print dialog.
+- Google by default, or DuckDuckGo, Bing, Yandex, Brave or Startpage.
+- The address bar hint names the chosen engine.
+- Optional search suggestions; history results appear immediately and online suggestions
+  follow.
 
-### 📌 9. Optional Tab Session Restore
-- *"Restore open tabs"* setting under Settings > General automatically restores tabs and URLs when reopening the app (Disabled by default).
+### Themes
 
-### 📱 10. Webapp Mode & Home-Screen Shortcuts
-- Pin any site to the home screen through the system dialog (`requestPinShortcut`); the shortcut icon is the site favicon, cached per host.
-- The site opens as a fullscreen window with no address bar or toolbars, in its own task, so it multitasks as a separate app. Re-tapping the shortcut returns to the same window.
-- Ad blocking, popup blocking and downloads all work inside a webapp window.
+- Material 3 light and dark themes, with matching status and navigation bar icons on every
+  screen, sheet and dialog.
+- The dark theme is true black with neutral grey surfaces, so black pixels stay off on AMOLED
+  screens.
+- Pages are not darkened just because the dark theme is on. **Darken sites** in
+  Settings → Appearance is a separate option.
 
-### ⬇️ 11. Downloads
-- Files go through the system DownloadManager into the Downloads folder, with a progress notification, in both the browser and webapp mode.
-- Handles APK links served without a `Content-Disposition` header.
+### Tabs and sessions
 
-### 🕶️ 12. Private Tabs
-- Private tabs keep no history and no cache.
-- On WebView 123 and newer each private session gets its own WebView profile, so cookies, local storage, IndexedDB and service workers are not shared with normal tabs. Everything is wiped when the last private tab closes, and leftovers are deleted at the next launch.
-- On older WebView versions cookies are still shared with normal tabs, and Orbit says so when you open a private tab.
+- **Restore open tabs** in Settings → General reopens your tabs at launch (off by default).
+- Private tabs keep no history and no cache. On WebView 123 and newer each private session
+  gets its own WebView profile, so cookies, local storage, IndexedDB and service workers are
+  not shared with normal tabs; everything is wiped when the last private tab closes. On older
+  WebView versions cookies are still shared, and Orbit says so when you open a private tab.
 
----
+### Web apps
 
-## ⚡ Memory & Performance
+- Pin any site to the home screen; the shortcut uses the site's favicon.
+- The site opens full screen with no address bar or toolbars, in its own task, so it
+  multitasks as a separate app.
+- Ad blocking, popup blocking and downloads all work inside a web app window.
+
+### Downloads and printing
+
+- The built-in download manager uses several connections per download and can pause and
+  resume. It can be turned off to use the system download manager instead.
+- APK links served without a `Content-Disposition` header are handled.
+- Print the current page or save it as a PDF from the menu.
+
+## Memory and performance
 
 Measured on a 1 GB-class Android phone, release build:
 
@@ -160,63 +205,35 @@ Measured on a 1 GB-class Android phone, release build:
 Cold start takes well under a second. Memory runs higher for a few seconds right after
 launch while the filter engine is built, then settles.
 
-- **Single Live WebView Architecture:** Only one WebView is kept alive by default.
-  Background tabs are serialized with `saveState()` and their WebView destroyed, so the
-  renderer memory comes back; they are restored when selected.
-- **Compiled Engine Binary (`engine.bin`):** Filter rules are compiled once into a
-  binary cache, so cold start does not pay for parsing them again.
-- **Host Fast Path (`hosts.bin`):** A sorted host table answers most block decisions
-  without crossing into the engine, and it is ready long before the full engine is.
-- **Off-Main-Thread Everything:** SQLite, WebView provider warm-up, favicon writes and
-  search suggestions all run off the main thread.
-- **Memory-Mapped Engine:** `engine.bin` is used straight from a read-only memory map instead
-  of being copied into the heap, so the kernel can drop its pages under pressure and only
-  the part matching actually touches stays resident (about 5 of 12 MB while browsing).
-  Filter lists are read by the native side, never by the Java heap.
-- **Renderer Crash Recovery:** If the system kills the WebView renderer, the tab is kept
-  and its page reloaded instead of the whole browser going down with it.
-- **Background Pause:** When Orbit goes to the background with nothing playing, the page
-  and its timers are paused.
-- **Memory Pressure Handling:** When the system asks for memory, background tabs are put
-  to sleep, the ad blocker's decision cache and the favicon cache are released, and under
-  critical pressure sleeping tabs drop their back/forward state and keep only their address.
+- **One live WebView by default.** Background tabs are saved with `saveState()` and their
+  WebView destroyed, so the renderer memory comes back; they are restored when selected.
+- **Compiled engine (`engine.bin`).** Filter rules are compiled once into a binary cache, so
+  cold start does not parse them again.
+- **Memory-mapped engine.** `engine.bin` is used straight from a read-only memory map
+  instead of being copied into the heap, so the kernel can drop its pages under pressure and
+  only the part matching touches stays resident (about 5 of 12 MB while browsing). Filter
+  lists are read by the native side, never by the Java heap.
+- **Host fast path (`hosts.bin`).** A sorted host table answers most block decisions without
+  crossing into the engine, and it is ready long before the full engine is.
+- **Off the main thread.** SQLite, WebView warm-up, favicon writes and search suggestions all
+  run in the background.
+- **Renderer crash recovery.** If the system kills the WebView renderer, the tab is kept and
+  its page reloaded.
+- **Background pause.** When Orbit goes to the background with nothing playing, the page and
+  its timers are paused.
+- **Memory pressure.** When the system asks for memory, background tabs are put to sleep, the
+  ad blocker's decision cache and the favicon cache are released, and under critical
+  pressure sleeping tabs keep only their address.
 
----
+## Building
 
-## 🤝 Contributors
-
-- [@timcho968](https://github.com/timcho968) — webapp mode, downloads, popup blocking, Russian
-  filter lists, the Jelly-style interface, and the privacy and signing work that went into 2.0.0
-  ([#2](https://github.com/egeeuzun/orbit/pull/2)).
-
-Bug reports and pull requests are welcome.
-
----
-
-## 📜 Licenses & Open Source
-
-Orbit Browser is open-source software distributed under the terms of the **Mozilla Public License 2.0 (MPL 2.0)**.
-
-### Open Source Libraries & Components:
-- **Orbit Browser:** Mozilla Public License 2.0 (MPL 2.0)
-- **Brave adblock-rust Engine:** Mozilla Public License 2.0 (MPL 2.0) — Native C++/Rust adblock JNI engine by Brave Software.
-- **uBlock Origin Filter Lists:** GNU General Public License v3.0 (GPLv3) — Community filter lists by Raymond Hill (gorhill) & contributors.
-- **AndroidX & Jetpack Libraries:** Apache License 2.0 — Core-KTX, AppCompat, RecyclerView, WebKit, Lifecycle.
-- **Google Material Components:** Apache License 2.0 — Material Design 3 UI components & BottomSheet dialogs.
-- **Kotlin Standard Library:** Apache License 2.0 — Language runtime & tools by JetBrains.
-- **GitHub Octicons:** MIT License — the GitHub mark on the About screen.
-
----
-
-## 🛠 Building & Running
-
-Clone the repository and build using Android Studio or terminal:
+Build with Android Studio or from the terminal:
 
 ```bash
 ./gradlew assembleRelease
 ```
 
-To re-compile the native `.so` adblock JNI engine from Rust sources (optional):
+To rebuild the native ad blocking library from the Rust sources (optional):
 
 ```bash
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
@@ -225,17 +242,16 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
 ./gradlew buildNativeAdblock
 ```
 
-The `adblock` crate is built from a patched copy in `rust/adblock-jni/vendor/adblock` so the
-engine cache can be memory-mapped. The changes are marked `ORBIT PATCH`; when updating the
-crate, copy the new release there, re-apply them, and check the result with:
+The `adblock` crate (0.13.6) is built from a patched copy in
+`rust/adblock-jni/vendor/adblock` so the engine cache can be memory-mapped. The changes are
+marked `ORBIT PATCH`; when updating the crate, copy the new release there, re-apply them,
+and check the result with:
 
 ```bash
 cd rust/adblock-jni && cargo run --release --example mmapcheck -- <filter-list-dir>
 ```
 
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
 app/src/main/
@@ -259,5 +275,27 @@ app/src/main/
     values-night/ dark palette (colors.xml, bools.xml)
     values-tr/   strings.xml (Turkish)
 rust/adblock-jni/ JNI bridge for Brave adblock-rust engine
-  vendor/adblock/  patched adblock-rust (memory-mapped engine cache)
+  vendor/adblock/  patched adblock-rust 0.13.6 (memory-mapped engine cache)
 ```
+
+## Contributors
+
+- [@timcho968](https://github.com/timcho968): web app mode, downloads, popup blocking,
+  Russian filter lists, the Jelly-style interface, and the privacy and signing work that went
+  into 2.0.0 ([egeeuzun/orbit#2](https://github.com/egeeuzun/orbit/pull/2)).
+
+Bug reports and pull requests are welcome on [GitHub issues](https://github.com/egeeuzun/orbit/issues).
+
+## License
+
+Orbit is distributed under the **Mozilla Public License 2.0 (MPL 2.0)**.
+
+| Component | License |
+|---|---|
+| Orbit | MPL 2.0 |
+| Brave `adblock-rust` 0.13.6 | MPL 2.0 |
+| uBlock Origin filter lists (Raymond Hill and contributors) | GPL 3.0 |
+| AndroidX and Jetpack libraries | Apache 2.0 |
+| Material Components for Android | Apache 2.0 |
+| Kotlin standard library | Apache 2.0 |
+| GitHub Octicons (GitHub mark on the About screen) | MIT |
