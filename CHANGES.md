@@ -1,27 +1,5 @@
 # История изменений / Changelog
 
-## Unreleased
-
-- **Link and image menu:** long-press a link or image to open it in a new
-  or private tab, copy the address or link text, download or share it.
-  New tabs open in the background next to the current one and load when
-  you switch to them.
-- **Tab history:** long-press the system Back button (three-button
-  navigation), the back/forward buttons on tablets, or the ones in the
-  phone menu to jump several pages at once.
-- **Back at the first page** of a tab returns to where it came from: the
-  tab that opened it, the app that sent the link, or the start page.
-- **Reopen closed tab**, with its back/forward history, from a long press
-  on the tabs button or the tab list's ⋮ menu. Private tabs are never kept.
-- **Paste and go** in the address bar's long-press menu.
-- Bookmarks, history and start page shortcuts can be opened in a new or
-  private tab from their long-press menu.
-- Sites that ask for an HTTP username and password now show a sign-in
-  dialog, and reloading a submitted form asks before sending it again.
-- Fixed: a linked image that opens in a new window opened the image instead
-  of the link; `intent:` links never opened their app or fallback page;
-  only one file was passed on when several were picked for upload.
-
 ## 2.8 — 9 December 2026
 
 Version bumped from 2.7 to 2.8 (version code 2800).
