@@ -177,6 +177,7 @@
     <string name="url_bar_auto">Automatic</string>
     <string name="url_bar_top">Top</string>
     <string name="url_bar_bottom">Bottom</string>
+    <string name="pref_bookmarks_bar_sum">Below the address bar in the tablet layout, when you have bookmarks</string>
     <string name="pref_reset_shortcuts">Reset home shortcuts</string>
     <string name="pref_reset_shortcuts_sum">Deletes the shortcuts you added and brings back the ones you removed</string>
     <string name="shortcuts_reset_done">Home shortcuts reset</string>
@@ -275,6 +276,10 @@
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="entry_delete">Delete</string>
+    <string name="bookmarks_bar">Bookmarks bar</string>
+    <string name="bookmarks_bar_all">All bookmarks</string>
+    <string name="bookmarks_bar_hide">Hide bookmarks bar</string>
+    <string name="bookmarks_bar_hidden">Bookmarks bar hidden. You can turn it back on in Settings.</string>
     <string name="data_cleared">Browsing data cleared</string>
     <string name="clear_data_title">Clear browsing data?</string>
     <string name="clear_data_message">Cookies, site data, cache and history will be deleted. You will be signed out of all sites.</string>

@@ -149,6 +149,8 @@ published and installs it as an update over your current one.
 - With the address bar on top on a 600 dp+ screen, tabs appear above it with favicons, a
   close button and a **+** right after the last tab; long-press **+** for a private tab.
   Tabs shrink to fit and scroll when they no longer do.
+- On tablets a **bookmarks bar** sits below the address bar when you have bookmarks. Tap to
+  open, long-press for more; turn it off from its long-press menu or Settings → Appearance.
 - With the address bar on top, the ⋮ menu drops down from its button.
 - Settings and About are capped at 720 dp and centred on wide screens.
 - Address bar position is a setting: Automatic (top on tablets, bottom on phones), Always
@@ -273,8 +275,8 @@ app/src/main/
                  PageTranslator (in-page translation), IncognitoProfiles
     data/        Preferences (Prefs), Search Suggestions, SQLite DB, browsing data
     ui/          MainActivity, WebappActivity, SettingsActivity, ShieldSheet, MenuSheet,
-                 TabsSheet, TabStrip (tablet), TranslateSheet, HomeView, ListActivity,
-                 AboutActivity
+                 TabsSheet, TabStrip and BookmarksBar (tablet), TranslateSheet, HomeView,
+                 ListActivity, AboutActivity
     util/        URL helpers
   assets/        orbit_cosmetic.js, orbit_translate.js (in-page translation, ES5 for
                  Android 5's WebView)

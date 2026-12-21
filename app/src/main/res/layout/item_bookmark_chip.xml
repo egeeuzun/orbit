@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablet yer imleri çubuğundaki tek yer imi (`BookmarksBar`). Dokunma alanı
+     çubuğun tüm yüksekliğidir; dalga efekti içeri çekilmiş hap biçimindedir. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_bookmark_chip"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp">
+
+    <ImageView
+        android:id="@+id/chipIcon"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        app:tint="?attr/colorOnSurfaceVariant" />
+
+    <TextView
+        android:id="@+id/chipTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:ellipsize="end"
+        android:importantForAccessibility="no"
+        android:maxWidth="@dimen/bookmarks_bar_title_max_width"
+        android:singleLine="true"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="13sp"
+        tools:text="Android Developers" />
+</LinearLayout>

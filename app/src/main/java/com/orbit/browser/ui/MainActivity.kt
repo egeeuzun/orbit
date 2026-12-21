@@ -96,6 +96,16 @@ class MainActivity : AppCompatActivity(),
     private var barBookmark: android.widget.ImageButton? = null
     private var barBookmarkUrl: String? = null
 
+    /** Tablet yer imleri çubuğu; telefonda ve alt çubuklu düzende null. */
+    private var bookmarksBar: BookmarksBar? = null
+
+    /** Yer imi yazımı bitti: çubuk ve yıldız güncel durumu okur. */
+    private val bookmarksListener: () -> Unit = {
+        bookmarksBar?.refresh()
+        barBookmarkUrl = null
+        refreshChrome()
+    }
+
     /**
      * Sayfa yükleniyor mu. Eskiden ilerleme çubuğunun görünürlüğünden
      * okunuyordu; çubuk kaldırılınca durum burada tutuluyor (yenile/durdur
@@ -394,6 +404,7 @@ class MainActivity : AppCompatActivity(),
         super.onResume()
         // Yer imleri listesinden dönüşte düğme durumu yeniden okunur.
         barBookmarkUrl = null
+        bookmarksBar?.refresh()
         val currentNightMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         if (appliedNightMode != -1 && appliedNightMode != currentNightMode) {
             appliedNightMode = currentNightMode
@@ -551,6 +562,7 @@ class MainActivity : AppCompatActivity(),
         MediaPlaybackTracker.clearListener(mediaStateListener)
         AppVisibility.removeListener(appVisibilityListener)
         adblock.removeListener(engineListener)
+        db.removeBookmarksListener(bookmarksListener)
         if (prefs.clearOnExit && isFinishing) BrowsingData.clear(this)
         // Kullanıcı tarayıcıdan çıktı ve geri yükleme kapalı: diskteki son
         // oturum artık okunmayacak, adresler orada kalmasın.
@@ -797,6 +809,7 @@ class MainActivity : AppCompatActivity(),
             suggestions.submit(items)
             binding.suggestions.visibility =
                 if (items.isEmpty()) View.GONE else View.VISIBLE
+            bookmarksBar?.covered = items.isNotEmpty()
         }
     }
 
@@ -859,6 +872,29 @@ class MainActivity : AppCompatActivity(),
             true
         }
         arrangeTabletBar(top)
+        setupBookmarksBar(top)
+    }
+
+    /** Adres çubuğunun altındaki yer imleri; ilk okumayı `onResume` başlatır. */
+    private fun setupBookmarksBar(top: ActivityMainTopBinding) {
+        bookmarksBar = BookmarksBar(top.bookmarksBar, db, prefs, object : BookmarksBar.Actions {
+            override val inPrivateTab get() = tabs.current?.incognito == true
+            override fun open(entry: BrowserDb.Entry) = load(entry.url)
+            override fun openInNewTab(entry: BrowserDb.Entry) =
+                openBackground(entry.url, entry.title, tabs.current)
+            override fun openInPrivateTab(entry: BrowserDb.Entry) =
+                openForeground(entry.url, incognito = true, parent = tabs.current)
+            override fun delete(entry: BrowserDb.Entry) {
+                db.removeBookmark(entry.url)
+                toast(getString(R.string.bookmark_removed))
+            }
+            override fun showAll() = openList(ListActivity.MODE_BOOKMARKS)
+            override fun onHidden() = com.google.android.material.snackbar.Snackbar.make(
+                binding.root, R.string.bookmarks_bar_hidden,
+                com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+            ).show()
+        })
+        db.addBookmarksListener(bookmarksListener)
     }
 
     /**
@@ -1150,6 +1186,7 @@ class MainActivity : AppCompatActivity(),
         if (binding.suggestions.visibility != View.GONE) {
             binding.suggestions.visibility = View.GONE
         }
+        bookmarksBar?.covered = false
     }
 
     private fun hideKeyboard() {
@@ -2611,6 +2648,7 @@ class MainActivity : AppCompatActivity(),
         val host = UrlUtils.host(tab.pageUrl)
         if (host.isNotEmpty()) FaviconStore.save(this, host, icon)
         tabStrip?.onIcon(tab, icon)
+        if (!tab.incognito) bookmarksBar?.onIcon(host, icon)
     }
 
     override fun onNewWindow(url: String?): Boolean {

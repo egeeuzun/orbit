@@ -159,6 +159,7 @@
     <string name="url_bar_auto">Otomatik</string>
     <string name="url_bar_top">Üstte</string>
     <string name="url_bar_bottom">Altta</string>
+    <string name="pref_bookmarks_bar_sum">Tablet düzeninde, yer iminiz varsa adres çubuğunun altında görünür</string>
     <string name="pref_reset_shortcuts">Başlangıç kısayollarını sıfırla</string>
     <string name="pref_reset_shortcuts_sum">Eklediğiniz kısayolları siler, kaldırdıklarınızı geri getirir</string>
     <string name="shortcuts_reset_done">Başlangıç kısayolları sıfırlandı</string>
@@ -255,6 +256,10 @@
     <string name="bookmark_added">Yer imi eklendi</string>
     <string name="bookmark_removed">Yer imi kaldırıldı</string>
     <string name="entry_delete">Sil</string>
+    <string name="bookmarks_bar">Yer imleri çubuğu</string>
+    <string name="bookmarks_bar_all">Tüm yer imleri</string>
+    <string name="bookmarks_bar_hide">Yer imleri çubuğunu gizle</string>
+    <string name="bookmarks_bar_hidden">Yer imleri çubuğu gizlendi. Ayarlar\'dan yeniden açabilirsiniz.</string>
     <string name="data_cleared">Tarama verileri temizlendi</string>
     <string name="clear_data_title">Tarama verileri temizlensin mi?</string>
     <string name="clear_data_message">Çerezler, site verileri, önbellek ve geçmiş silinecek. Tüm sitelerden çıkış yapılacak.</string>
