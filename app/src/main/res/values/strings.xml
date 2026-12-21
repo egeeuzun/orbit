@@ -319,7 +319,14 @@
     <string name="ssl_err_untrusted">The certificate was issued by an authority this device does not trust.</string>
     <string name="ssl_err_date">The certificate\'s dates are invalid. Check your device\'s date and time.</string>
     <string name="ssl_err_invalid">The site\'s certificate is invalid.</string>
-    <string name="ssl_err_footer">To protect your information, Orbit did not open the page.</string>
+    <string name="ssl_err_footer">To protect your information, Orbit did not open the page. If you continue, others on the network may be able to read or alter what you send, including passwords.</string>
+    <string name="ssl_err_local">This looks like a device on your local network. Routers and similar devices often use a certificate they signed themselves, so this warning is common. Continue only if you trust the network you are on.</string>
+    <string name="ssl_go_back">Go back</string>
+    <string name="ssl_proceed">Continue anyway (unsafe)</string>
+    <string name="conn_cert_exception">Certificate not trusted</string>
+    <string name="conn_cert_exception_sub">You chose to continue despite this warning. Others on the network may be able to read or alter what you send. The choice is forgotten when Orbit closes.</string>
+    <string name="ssl_revoke">Stop trusting this certificate</string>
+    <string name="ssl_revoked">Orbit will ask again before opening this site</string>
     <string name="perm_prompt_title">%1$s wants to use</string>
     <string name="perm_allow">Allow</string>
     <string name="perm_block">Block</string>

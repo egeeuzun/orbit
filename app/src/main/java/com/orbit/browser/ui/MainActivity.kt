@@ -555,6 +555,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onDestroy() {
         authDialog?.dismiss()
+        sslSheet?.dismiss()
         binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
@@ -762,7 +763,7 @@ class MainActivity : AppCompatActivity(),
                 isLoading = false
                 refreshChromeNow()
             } else {
-                web.reload()
+                tabs.current?.let { tabs.reload(it) }
             }
         }
     }
@@ -1014,7 +1015,7 @@ class MainActivity : AppCompatActivity(),
                     // yüklenir; geçmiş geri geldikten sonra "geri" normal çalışır.
                     tabs.current?.let { tabs.isDormant(it) } == true ->
                         loadDormantTab(tabs.current ?: return)
-                    tabs.current?.webView?.canGoBack() == true -> goBack()
+                    tabs.current?.sslError != null || tabs.current?.webView?.canGoBack() == true -> goBack()
                     else -> leaveTabRoot()
                 }
             }
@@ -1056,6 +1057,7 @@ class MainActivity : AppCompatActivity(),
         val tab = tabs.current ?: return
         val web = tab.webView ?: return
         when {
+            tab.sslError != null -> leaveSslError(tab)
             web.canGoBack() -> navigateHistory(-1)
             tab.parent != null -> {
                 tabs.close(tab)
@@ -1978,9 +1980,9 @@ class MainActivity : AppCompatActivity(),
     private fun saveShortcut(existing: BrowserDb.Entry?, name: String, address: String) {
         val raw = address.trim()
         if (raw.isEmpty()) return
-        // Şema yazılmadıysa https varsayılır; ardından adresin gerçekten bir
+        // Şema yazılmadıysa https (yerel cihazlarda http) varsayılır; ardından adresin gerçekten bir
         // ana bilgisayarı olduğu doğrulanır.
-        val url = if (raw.contains("://")) raw else "https://$raw"
+        val url = if (raw.contains("://")) raw else com.orbit.browser.util.LocalHosts.defaultScheme(raw) + raw
         if (UrlUtils.host(url).isEmpty()) {
             toast(getString(R.string.shortcut_url_invalid))
             return
@@ -2203,7 +2205,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onPageFinished(tab: Tab) {
-        if (prefs.saveHistory && !tab.incognito && UrlUtils.isHttp(tab.pageUrl)) {
+        if (prefs.saveHistory && !tab.incognito && tab.sslError == null && UrlUtils.isHttp(tab.pageUrl)) {
             db.recordVisit(tab.pageUrl, tab.title)
         }
         // Oluşturucu ölürse sayfa bu durumdan (geçmiş + konum) geri gelir.
@@ -2302,16 +2304,52 @@ class MainActivity : AppCompatActivity(),
         if (tab !== tabs.current) return
         isLoading = false
         refreshChrome()
+        showSslError(tab, error)
+    }
+
+    private var sslSheet: android.app.Dialog? = null
+
+    private fun showSslError(tab: Tab, error: android.net.http.SslError) {
+        if (isFinishing) return
+        // Hep aynı adrese yönlendiren sayfa üst üste panel açmasın.
+        sslSheet?.dismiss()
         // Eskiden kısa bir bildirim; artık nedeni (süresi dolmuş, başka site
         // için verilmiş, güvenilmeyen kök...) ve sertifikanın kendisi gösterilir.
-        SiteInfoSheet(
+        sslSheet = SiteInfoSheet(
             context = this,
-            host = UrlUtils.host(url),
+            host = UrlUtils.host(error.url),
             state = SiteInfoSheet.Security.CERT_ERROR,
             certificate = null,
             error = error,
-            onShield = null
+            onShield = null,
+            certActions = SiteInfoSheet.CertActions(
+                onBack = { if (tab === tabs.current && tab.sslError != null) leaveSslError(tab) },
+                onProceed = {
+                    tabs.proceedPastSslError(tab, error)
+                    refreshChromeNow()
+                }
+            )
         ).show()
+    }
+
+    /** Açılamayan sayfadan önceki sayfaya; yoksa sekmenin geldiği yere döner. */
+    private fun leaveSslError(tab: Tab) {
+        when {
+            tabs.leaveSslError(tab) -> refreshChromeNow()
+            tab.fromExternal || tab.parent != null -> leaveTabRoot()
+            else -> showHome(tab)
+        }
+    }
+
+    /**
+     * Sertifika istisnasını kaldırır. Sayfa yenilenmez, sekme başlangıç
+     * ekranına döner: WebView açık bağlantı üzerinden yine gösterebilirdi.
+     */
+    private fun revokeSslException(tab: Tab, url: String) {
+        com.orbit.browser.browser.SslExceptions.revoke(tab.incognito, url)
+        tab.webView?.clearSslPreferences()
+        showHome(tab)
+        toast(getString(R.string.ssl_revoked))
     }
 
     /** Adres çubuğundaki güvenlik simgesi; `null` ise gösterilmiyor. */
@@ -2322,6 +2360,8 @@ class MainActivity : AppCompatActivity(),
         if (tab.sslError != null) return SiteInfoSheet.Security.CERT_ERROR
         val url = tab.displayUrl()
         return when {
+            com.orbit.browser.browser.SslExceptions.isUntrusted(url, tab.webView) ->
+                SiteInfoSheet.Security.CERT_EXCEPTION
             url.startsWith("https://", ignoreCase = true) -> SiteInfoSheet.Security.SECURE
             url.startsWith("http://", ignoreCase = true) -> SiteInfoSheet.Security.NOT_SECURE
             else -> null
@@ -2354,17 +2394,23 @@ class MainActivity : AppCompatActivity(),
     private fun showSiteInfo() {
         val tab = tabs.current ?: return
         val state = securityState(tab, tab.isHome) ?: return
-        val host = UrlUtils.host(tab.displayUrl())
+        tab.sslError?.let { return showSslError(tab, it) }
+        val url = tab.displayUrl()
+        val host = UrlUtils.host(url)
+        val exception = if (state == SiteInfoSheet.Security.CERT_EXCEPTION) {
+            com.orbit.browser.browser.SslExceptions.errorFor(tab.incognito, url)
+        } else null
         SiteInfoSheet(
             context = this,
             host = host,
             state = state,
             certificate = tab.webView?.certificate,
-            error = tab.sslError,
+            error = exception,
             onShield = { showShieldDialog() },
             permissions = permissionPrompter.store,
             incognito = tab.incognito,
-            siteData = siteDataActions(tab, host)
+            siteData = siteDataActions(tab, host),
+            onRevoke = exception?.let { { revokeSslException(tab, url) } }
         ).show()
     }
 

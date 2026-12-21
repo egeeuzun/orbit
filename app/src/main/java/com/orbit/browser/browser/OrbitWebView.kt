@@ -30,6 +30,13 @@ class OrbitWebView @JvmOverloads constructor(
     var lastScrollY = 0
         private set
 
+    /**
+     * Görünümde gerçekten açık olan sayfa; hiç sayfa açılmadıysa null.
+     * `url` boş sekmede açılamamış adresi de verebiliyor.
+     */
+    val committedUrl: String?
+        get() = copyBackForwardList().currentItem?.url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+
     init {
         isFocusable = true
         isFocusableInTouchMode = true

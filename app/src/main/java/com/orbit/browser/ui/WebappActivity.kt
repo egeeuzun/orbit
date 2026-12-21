@@ -23,6 +23,7 @@ import com.orbit.browser.browser.DownloadHelper
 import com.orbit.browser.browser.OrbitChromeClient
 import com.orbit.browser.browser.OrbitWebView
 import com.orbit.browser.browser.OrbitWebViewClient
+import com.orbit.browser.browser.SslExceptions
 import com.orbit.browser.browser.Tab
 import com.orbit.browser.browser.WebViewFactory
 import com.orbit.browser.data.Prefs
@@ -151,6 +152,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
     }
 
     override fun onDestroy() {
+        sslSheet?.dismiss()
         // Ortak yol: ses gözcüsü kaydı ve JS köprüsü de görünümle birlikte bırakılır.
         if (::web.isInitialized) {
             if (rendererGone) WebViewFactory.destroyDead(web) else WebViewFactory.destroy(web)
@@ -194,6 +196,38 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
     override fun onPageFinished(tab: Tab) = Unit
     override fun onBlockedCountChanged(tab: Tab) = Unit
     override fun onExternalIntent(tab: Tab, uri: Uri): Boolean = false
+
+    private var sslSheet: android.app.Dialog? = null
+
+    /**
+     * Ana tarayıcıdaki seçim; adres çubuğu olmadığı için panel vazgeçilerek
+     * kapatılırsa boş pencere bırakılmaz.
+     */
+    override fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {
+        if (isFinishing) return
+        sslSheet?.dismiss()
+        val leave = {
+            val page = web.committedUrl
+            if (page == null) finish() else {
+                tab.sslError = null
+                tab.pageUrl = page
+            }
+        }
+        sslSheet = SiteInfoSheet(
+            context = this,
+            host = UrlUtils.host(url),
+            state = SiteInfoSheet.Security.CERT_ERROR,
+            certificate = null,
+            error = error,
+            onShield = null,
+            certActions = SiteInfoSheet.CertActions(onBack = leave, onProceed = {
+                if (!rendererGone && SslExceptions.allow(tab.incognito, error)) {
+                    tab.sslError = null
+                    web.loadUrl(url, WebViewFactory.privacyHeaders(Prefs(this)))
+                }
+            })
+        ).show().apply { setOnCancelListener { leave() } }
+    }
 
     /** Oluşturucu öldü; görünüm yalnızca yok edilebilir. */
     private var rendererGone = false

@@ -190,6 +190,13 @@ published and installs it as an update over your current one.
   not shared with normal tabs; everything is wiped when the last private tab closes. On older
   WebView versions cookies are still shared, and Orbit says so when you open a private tab.
 
+### Security and local devices
+
+- Pages with an invalid certificate stay closed until you choose **Continue anyway
+  (unsafe)**, so router admin pages and other self-signed hosts are reachable. The choice
+  covers one host, port and certificate, lasts until Orbit closes, and the address bar keeps
+  its warning. Local addresses typed without a scheme open over `http://`.
+
 ### Web apps
 
 - Pin any site to the home screen; the shortcut uses the site's favicon.

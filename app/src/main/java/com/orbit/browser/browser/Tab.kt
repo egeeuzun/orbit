@@ -109,7 +109,8 @@ class Tab(val id: Long, val incognito: Boolean) {
 
     /**
      * Ana belgenin son sertifika hatası (sayfa açılmadı). Site bilgileri ve
-     * adres çubuğundaki uyarı simgesi için; yeni gezinmede silinir.
+     * adres çubuğundaki uyarı simgesi için; yeni gezinmede silinir. Kullanıcının
+     * devam ettiği sayfalarda null'dır, onları [SslExceptions] bilir.
      */
     @Volatile
     var sslError: android.net.http.SslError? = null

@@ -625,6 +625,48 @@ class TabManager(
         }
     }
 
+    /** Yenile: sertifika hatasıyla açılamayan sayfada altta kalan eskisi değil, o adres denenir. */
+    fun reload(tab: Tab) {
+        val web = tab.webView ?: return
+        val failed = tab.sslError?.url
+        tab.sslError = null
+        if (failed != null) web.loadUrl(failed, extraHeaders()) else web.reload()
+    }
+
+    /**
+     * Kullanıcı sertifika hatasına rağmen devam etmeyi seçti: istisna
+     * hatırlanır ve açılamayan adres (iptalden sonra WebView önceki sayfada
+     * olabilir) hatanın geldiği sekmede yeniden yüklenir. Sekme bu arada
+     * kapandıysa hiçbir şey yapılmaz.
+     */
+    fun proceedPastSslError(tab: Tab, error: android.net.http.SslError) {
+        if (tab !in _tabs || !SslExceptions.allow(tab.incognito, error)) return
+        tab.sslError = null
+        val web = tab.webView
+        if (web != null) {
+            web.loadUrl(error.url, extraHeaders())
+        } else {
+            tab.savedState = null
+            tab.pendingUrl = error.url
+            if (tab === current) select(tab)
+        }
+    }
+
+    /**
+     * Sertifika hatasından vazgeçildi: sekme, görünümde duran önceki sayfanın
+     * adresine döner. Açık bir sayfa yoksa false.
+     */
+    fun leaveSslError(tab: Tab): Boolean {
+        val web = tab.webView ?: return false
+        val url = web.committedUrl ?: return false
+        tab.sslError = null
+        tab.pendingUrl = null
+        tab.pageUrl = url
+        tab.title = web.title.orEmpty()
+        tab.allowlisted = prefs.isAllowlisted(com.orbit.browser.util.UrlUtils.host(url))
+        return true
+    }
+
     private companion object {
         const val BLANK = "about:blank"
         const val MAX_SESSION_URL_CHARS = 8192
