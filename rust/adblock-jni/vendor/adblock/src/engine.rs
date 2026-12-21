@@ -3,13 +3,16 @@
 use crate::blocker::{Blocker, BlockerResult};
 use crate::cosmetic_filter_cache::{CosmeticFilterCache, UrlSpecificResources};
 use crate::cosmetic_filter_cache_builder::CosmeticFilterCacheBuilder;
-use crate::data_format::{DatFilePayload, deserialize_dat_file, deserialize_dat_file_fast, serialize_dat_file};
+use crate::data_format::{
+    DatFilePayload, HEADER_PREFIX_LENGTH, deserialize_dat_file, deserialize_dat_file_fast,
+    serialize_dat_file,
+};
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::fb_network_builder::{NetworkFilterDebugData, NetworkRulesBuilder};
 use crate::filters::filter_data_context::{FilterDataContext, FilterDataContextRef};
 use crate::filters::flatbuffer_generated::fb;
 use crate::flatbuffers::containers::flat_serialize::{FlatBuilder, FlatSerialize};
-use crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory;
+use crate::flatbuffers::unsafe_tools::{BytesOwner, VerifiedFlatbufferMemory};
 use crate::lists::{FilterSet, ParseOptions, ParsedLine, parse_filter};
 use crate::regex_manager::RegexManagerDiscardPolicy;
 use crate::request::Request;
@@ -448,11 +451,37 @@ impl Engine {
     /// no guarantee that later versions of the format will be deserializable across minor versions
     /// of adblock-rust; the format is provided only as a caching optimization.
     pub fn deserialize(&mut self, serialized: &[u8]) -> Result<(), DeserializationError> {
-        let current_tags = self.blocker.tags_enabled();
-
         let payload = deserialize_dat_file(serialized)?;
         let memory = load_flatbuffer_memory(payload)?;
-        self.install_memory(memory, current_tags);
+        self.use_flatbuffer_memory(memory);
+        Ok(())
+    }
+
+    /// Like [`Engine::deserialize`], but takes ownership of `serialized` and uses the rule data in
+    /// place instead of copying it, e.g. from a memory-mapped file or shared memory.
+    ///
+    /// The rule data is copied if the buffer is not aligned to 8 bytes.
+    ///
+    /// # Safety
+    ///
+    /// `serialized.as_ref()` must always return the same bytes, and they must not change while
+    /// the `Engine` uses them.
+    pub unsafe fn deserialize_from_owner<T>(
+        &mut self,
+        serialized: T,
+    ) -> Result<(), DeserializationError>
+    where
+        T: AsRef<[u8]> + Send + Sync + 'static,
+    {
+        let serialized: BytesOwner = Box::new(serialized);
+        let payload = deserialize_dat_file((*serialized).as_ref())?;
+        let memory = if payload.crate_version_matches {
+            VerifiedFlatbufferMemory::from_owned_bytes_unchecked(serialized, HEADER_PREFIX_LENGTH)
+        } else {
+            VerifiedFlatbufferMemory::from_owned_bytes(serialized, HEADER_PREFIX_LENGTH)
+                .map_err(DeserializationError::FlatBufferParsingError)?
+        };
+        self.use_flatbuffer_memory(memory);
         Ok(())
     }
 
@@ -465,15 +494,9 @@ impl Engine {
     ///
     /// Returns `Ok(true)` when the bytes are used in place and `Ok(false)`
     /// when the payload was misaligned and had to be copied.
-    /// Same as `deserialize_external`, but skips whole-file SeaHash verification
-    /// so that the file pages are not fault-read into memory upfront.
-    pub fn deserialize_external_fast(
-        &mut self,
-        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
-    ) -> Result<bool, DeserializationError> {
-        self.deserialize_external_inner(owner, false)
-    }
-
+    ///
+    /// Upstream's [`Engine::deserialize_from_owner`] (0.13.11) also avoids the
+    /// copy, but does not report whether it did and always hashes the file.
     pub fn deserialize_external(
         &mut self,
         owner: Box<dyn AsRef<[u8]> + Send + Sync>,
@@ -481,12 +504,23 @@ impl Engine {
         self.deserialize_external_inner(owner, true)
     }
 
+    /// ORBIT PATCH: same as [`Engine::deserialize_external`], but skips
+    /// whole-file SeaHash verification so that the file pages are not
+    /// fault-read into memory upfront. The caller must have checked the
+    /// file's integrity itself.
+    pub fn deserialize_external_fast(
+        &mut self,
+        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
+    ) -> Result<bool, DeserializationError> {
+        self.deserialize_external_inner(owner, false)
+    }
+
+    // ORBIT PATCH
     fn deserialize_external_inner(
         &mut self,
         owner: Box<dyn AsRef<[u8]> + Send + Sync>,
         verify_checksum: bool,
     ) -> Result<bool, DeserializationError> {
-        let current_tags = self.blocker.tags_enabled();
         let (offset, crate_version_matches) = {
             let bytes = (*owner).as_ref();
             let payload = if verify_checksum {
@@ -507,7 +541,7 @@ impl Engine {
         };
         match mapped {
             Ok(memory) => {
-                self.install_memory(memory, current_tags);
+                self.use_flatbuffer_memory(memory);
                 Ok(true)
             }
             Err(owner) => {
@@ -517,13 +551,15 @@ impl Engine {
                     deserialize_dat_file_fast((*owner).as_ref())?
                 };
                 let memory = load_flatbuffer_memory(payload)?;
-                self.install_memory(memory, current_tags);
+                self.use_flatbuffer_memory(memory);
                 Ok(false)
             }
         }
     }
 
-    fn install_memory(&mut self, memory: VerifiedFlatbufferMemory, current_tags: Vec<String>) {
+    fn use_flatbuffer_memory(&mut self, memory: VerifiedFlatbufferMemory) {
+        let current_tags = self.blocker.tags_enabled();
+
         let context = FilterDataContext::new(memory);
         self.filter_data_context = context;
         self.blocker =

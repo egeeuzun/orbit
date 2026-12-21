@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release --example mmapcheck -- <filtre-dizini>`
 //!
-//! 1. Listelerden motor derlenir, `engine.bin` biçiminde (3 bayt dolgu +
+//! 1. Listelerden motor derlenir, `engine.bin` biçiminde (Orbit başlığı +
 //!    DAT) geçici dosyaya yazılır.
 //! 2. Dosya hem kopyalanarak (`deserialize`) hem de eşlenerek
 //!    (`deserialize_external`) yüklenir.
@@ -13,13 +13,12 @@
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
-
-const PAD: [u8; 3] = [0; 3];
+use adblock_jni::cache;
 
 struct Mapped(memmap2::Mmap);
 impl AsRef<[u8]> for Mapped {
     fn as_ref(&self) -> &[u8] {
-        &self.0[PAD.len()..]
+        &self.0[cache::HEADER_LEN..]
     }
 }
 
@@ -73,7 +72,7 @@ fn main() {
     {
         use std::io::Write;
         let mut f = std::fs::File::create(&path).unwrap();
-        f.write_all(&PAD).unwrap();
+        f.write_all(&cache::header(&dat)).unwrap();
         f.write_all(&dat).unwrap();
     }
 

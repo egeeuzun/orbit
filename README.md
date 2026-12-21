@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/egeeuzun/orbit/releases/latest"><img src="https://img.shields.io/github/v/release/egeeuzun/orbit?label=release" alt="Latest release"></a>
-  <a href="https://crates.io/crates/adblock"><img src="https://img.shields.io/badge/adblock--rust-0.13.6-orange" alt="adblock-rust 0.13.6"></a>
+  <a href="https://crates.io/crates/adblock"><img src="https://img.shields.io/badge/adblock--rust-0.13.11-orange" alt="adblock-rust 0.13.11"></a>
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2021)-3DDC84" alt="Android 5.0+ (API 21)">
   <img src="https://img.shields.io/badge/target%20SDK-36-3DDC84" alt="Target SDK 36">
   <a href="#license"><img src="https://img.shields.io/badge/license-MPL--2.0-blue" alt="License MPL-2.0"></a>
@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Version** | 2.8 (version code 2800) |
-| **Ad blocking engine** | Brave [`adblock-rust`](https://github.com/brave/adblock-rust) 0.13.6, patched copy in `rust/adblock-jni/vendor/adblock` |
+| **Ad blocking engine** | Brave [`adblock-rust`](https://github.com/brave/adblock-rust) 0.13.11, patched copy in `rust/adblock-jni/vendor/adblock` |
 | **Android** | 5.0 and newer (minSdk 21, targetSdk 36) |
 | **ABIs** | arm64-v8a, armeabi-v7a, x86_64, universal |
 
@@ -94,7 +94,7 @@ published and installs it as an update over your current one.
 
 ### Ad blocking
 
-- Brave's `adblock-rust` 0.13.6 engine runs natively through a JNI bridge
+- Brave's `adblock-rust` 0.13.11 engine runs natively through a JNI bridge
   (`rust/adblock-jni`).
 - 30 filter lists: uBlock Origin core, badware and privacy lists, EasyList and EasyPrivacy,
   AdGuard Base, Tracking, Mobile, Annoyances and Social, Fanboy's lists, cookie notice lists,
@@ -261,7 +261,7 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
 ./gradlew buildNativeAdblock
 ```
 
-The `adblock` crate (0.13.6) is built from a patched copy in
+The `adblock` crate (0.13.11) is built from a patched copy in
 `rust/adblock-jni/vendor/adblock` so the engine cache can be memory-mapped. The changes are
 marked `ORBIT PATCH`; when updating the crate, copy the new release there, re-apply them,
 and check the result with:
@@ -294,7 +294,7 @@ app/src/main/
     values-night/ dark palette (colors.xml, bools.xml)
     values-tr/   strings.xml (Turkish)
 rust/adblock-jni/ JNI bridge for Brave adblock-rust engine
-  vendor/adblock/  patched adblock-rust 0.13.6 (memory-mapped engine cache)
+  vendor/adblock/  patched adblock-rust 0.13.11 (memory-mapped engine cache)
 ```
 
 ## Contributors
@@ -312,7 +312,7 @@ Orbit is distributed under the **Mozilla Public License 2.0 (MPL 2.0)**.
 | Component | License |
 |---|---|
 | Orbit | MPL 2.0 |
-| Brave `adblock-rust` 0.13.6 | MPL 2.0 |
+| Brave `adblock-rust` 0.13.11 | MPL 2.0 |
 | uBlock Origin filter lists (Raymond Hill and contributors) | GPL 3.0 |
 | AndroidX and Jetpack libraries | Apache 2.0 |
 | Material Components for Android | Apache 2.0 |

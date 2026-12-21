@@ -252,15 +252,16 @@ pub mod cache {
     //! ```text
     //! 0  "ORBC"            sihirli sayı
     //! 4  u8                biçim sürümü (CACHE_VERSION)
-    //! 5  [u8; 2]           sıfır
-    //! 7  u64 LE            DAT uzunluğu (dosya boyu - HEADER_LEN)
-    //! 15 u32 LE            DAT'ın xxHash32 özeti
-    //! 19 DAT               adblock başlığı (29 bayt) + FlatBuffer
+    //! 5  [u8; 7]           sıfır
+    //! 12 u64 LE            DAT uzunluğu (dosya boyu - HEADER_LEN)
+    //! 20 u32 LE            DAT'ın xxHash32 özeti
+    //! 24 DAT               adblock başlığı (32 bayt) + FlatBuffer
     //! ```
     //!
-    //! 19 + 29 = 48: FlatBuffer verisi dosyanın 48. baytında, yani sayfa
+    //! 24 + 32 = 56: FlatBuffer verisi dosyanın 56. baytında, yani sayfa
     //! hizalı eşlemede 8 bayt hizalı bir adreste başlar ve kopyalanmadan
-    //! kullanılır.
+    //! kullanılır. adblock 0.13.11'den beri DAT başlığı 8'in katı (önceden
+    //! 29 bayttı, bizimki de 19'du); HEADER_LEN de 8'in katı kalmalı.
     //!
     //! Neden kendi özetimiz: adblock'un SeaHash'i 64 bit çarpımlarla çalışıyor,
     //! 32 bit ARM'de yavaş; üstelik `MADV_RANDOM`'lu eşleme üzerinden
@@ -273,8 +274,10 @@ pub mod cache {
     use adblock::Engine;
 
     pub const MAGIC: [u8; 4] = *b"ORBC";
-    pub const VERSION: u8 = 1;
-    pub const HEADER_LEN: usize = 19;
+    /// 1: 19 baytlık başlık (adblock 0.13.6); 2: 24 baytlık başlık (0.13.11).
+    pub const VERSION: u8 = 2;
+    pub const HEADER_LEN: usize = 24;
+    const _: () = assert!(HEADER_LEN % 8 == 0);
 
     #[derive(Debug, PartialEq, Eq)]
     pub enum CacheError {
@@ -290,17 +293,17 @@ pub mod cache {
         let mut h = [0u8; HEADER_LEN];
         h[0..4].copy_from_slice(&MAGIC);
         h[4] = VERSION;
-        h[7..15].copy_from_slice(&(dat.len() as u64).to_le_bytes());
-        h[15..19].copy_from_slice(&xxh32(dat, 0).to_le_bytes());
+        h[12..20].copy_from_slice(&(dat.len() as u64).to_le_bytes());
+        h[20..24].copy_from_slice(&xxh32(dat, 0).to_le_bytes());
         h
     }
 
     /// Yalnızca başlık: sihirli sayı, sürüm ve uzunluk. Dosyayı okumaz.
     pub fn check_header(file: &[u8]) -> Result<(), CacheError> {
-        if file.len() < HEADER_LEN || file[0..4] != MAGIC || file[4] != VERSION || file[5..7] != [0, 0] {
+        if file.len() < HEADER_LEN || file[0..4] != MAGIC || file[4] != VERSION || file[5..12] != [0; 7] {
             return Err(CacheError::BadHeader);
         }
-        let len = u64::from_le_bytes(file[7..15].try_into().unwrap());
+        let len = u64::from_le_bytes(file[12..20].try_into().unwrap());
         if len != (file.len() - HEADER_LEN) as u64 {
             return Err(CacheError::BadLength);
         }
@@ -310,7 +313,7 @@ pub mod cache {
     /// Başlık + dosyanın tamamı üzerinde özet.
     pub fn check(file: &[u8]) -> Result<(), CacheError> {
         check_header(file)?;
-        let want = u32::from_le_bytes(file[15..19].try_into().unwrap());
+        let want = u32::from_le_bytes(file[20..24].try_into().unwrap());
         if xxh32(&file[HEADER_LEN..], 0) != want {
             return Err(CacheError::BadChecksum);
         }
@@ -987,7 +990,80 @@ example.org##+js(set-constant, foo, true)
         assert_eq!(cache::load(&out, true).err(), Some(cache::CacheError::BadHeader));
         std::fs::write(&out, b"").unwrap();
         assert!(cache::load(&out, true).is_err());
+        // 0.13.6 dönemi (v5): 19 baytlık başlık, biçim sürümü 1. Özet hiç
+        // sınanmasa da (daha önce doğrulanmış mühür) reddedilmeli.
+        let dat = engine().serialize();
+        let mut v5 = b"ORBC\x01\0\0".to_vec();
+        v5.extend((dat.len() as u64).to_le_bytes());
+        v5.extend(cache::xxh32(&dat, 0).to_le_bytes());
+        v5.extend(&dat);
+        std::fs::write(&out, &v5).unwrap();
+        for verify in [true, false] {
+            assert_eq!(cache::load(&out, verify).err(), Some(cache::CacheError::BadHeader));
+        }
+        // Orbit başlığı güncel ama içindeki DAT eski biçimde (9): adblock reddeder.
+        let mut old_dat = dat.clone();
+        old_dat[4] = 9;
+        let mut file = cache::header(&old_dat).to_vec();
+        file.extend(&old_dat);
+        std::fs::write(&out, &file).unwrap();
+        for verify in [true, false] {
+            assert_eq!(cache::load(&out, verify).err(), Some(cache::CacheError::Deserialize));
+        }
         assert_eq!(cache::load(&tmp("missing.bin"), true).err(), Some(cache::CacheError::Io));
+    }
+
+    /// Yamalı `deserialize_external{,_fast}` yolları (ORBIT PATCH): hizalı
+    /// veri yerinde kullanılır, hizasız veri kopyalanır, özet yalnızca `fast`
+    /// olmayan yolda sınanır, sürüm damgası farklıysa FlatBuffer doğrulanır.
+    #[test]
+    fn external_paths_keep_patched_behaviour() {
+        /// 8 hizalı bellekte `skip` bayt sonra başlayan veri.
+        struct Shifted(Vec<u64>, usize, usize);
+        impl AsRef<[u8]> for Shifted {
+            fn as_ref(&self) -> &[u8] {
+                let p = self.0.as_ptr() as *const u8;
+                unsafe { std::slice::from_raw_parts(p.add(self.1), self.2) }
+            }
+        }
+        fn shifted(d: &[u8], skip: usize) -> Box<Shifted> {
+            let mut v = vec![0u64; (d.len() + skip) / 8 + 1];
+            unsafe {
+                std::ptr::copy_nonoverlapping(d.as_ptr(), (v.as_mut_ptr() as *mut u8).add(skip), d.len());
+            }
+            Box::new(Shifted(v, skip, d.len()))
+        }
+        let dat = engine().serialize();
+        let load = |d: &[u8], skip: usize, fast: bool| {
+            let mut e = Engine::default();
+            let r = if fast {
+                e.deserialize_external_fast(shifted(d, skip))
+            } else {
+                e.deserialize_external(shifted(d, skip))
+            };
+            // Hata türü dışa açık değil; adıyla karşılaştırılır.
+            r.map(|in_place| (e, in_place)).map_err(|e| format!("{e:?}"))
+        };
+        let mut other_version = dat.clone();
+        other_version[16] ^= 1;
+        for d in [&dat, &other_version] {
+            for fast in [false, true] {
+                for (skip, want) in [(0, true), (8, true), (3, false)] {
+                    let (e, in_place) = load(d, skip, fast).expect("geçerli veri");
+                    assert_eq!(in_place, want, "skip={skip} fast={fast}");
+                    assert!(blocked(&e, "https://ad7.example7.com/x.png"));
+                    assert!(!blocked(&e, "https://clean.test/x.png"));
+                }
+            }
+        }
+        // Yanlış özet: tam yol reddeder, `fast` hiç bakmaz.
+        let mut bad_hash = dat.clone();
+        bad_hash[8] ^= 1;
+        assert!(load(&bad_hash, 0, false).err().unwrap().starts_with("BadChecksum"));
+        assert!(load(&bad_hash, 0, true).is_ok());
+        // Başka sürümün kestiği veri: `fast` da doğrulayıcıdan geçemez.
+        let err = load(&other_version[..dat.len() / 2], 0, true).err().unwrap();
+        assert!(err.starts_with("FlatBufferParsingError"), "{err}");
     }
 
     #[test]
