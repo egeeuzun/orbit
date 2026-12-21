@@ -395,4 +395,28 @@
     <string name="qr_copied">Copied</string>
     <string name="qr_close">Close</string>
     <string name="qr_wifi_copy_password">Copy password</string>
+
+    <!-- Link menu, tab history, sign-in -->
+    <string name="link_open_new_tab">Open in new tab</string>
+    <string name="link_open_private_tab">Open in private tab</string>
+    <string name="link_copy">Copy link address</string>
+    <string name="link_copy_text">Copy link text</string>
+    <string name="link_download">Download link</string>
+    <string name="link_share">Share link</string>
+    <string name="image_open_new_tab">Open image in new tab</string>
+    <string name="image_download">Download image</string>
+    <string name="image_copy_address">Copy image address</string>
+    <string name="tab_opened">Opened in a new tab</string>
+    <string name="tab_switch">Switch</string>
+    <string name="reopen_closed_tab">Reopen closed tab</string>
+    <string name="show_full_history">Show full history</string>
+    <string name="paste_and_go">Paste and go</string>
+    <string name="auth_title">Sign in</string>
+    <string name="auth_message">%1$s requires a username and password.</string>
+    <string name="auth_user">Username</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="resubmit_title">Resend form?</string>
+    <string name="resubmit_message">This page was loaded with information you submitted. Reloading sends it again, which can repeat an action such as a purchase.</string>
+    <string name="resubmit_send">Resend</string>
 </resources>

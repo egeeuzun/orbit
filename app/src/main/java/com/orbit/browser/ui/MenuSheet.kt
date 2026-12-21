@@ -44,6 +44,9 @@ class MenuSheet(private val context: Context) {
         val canGoForward: Boolean,
         val onBack: () -> Unit,
         val onForward: () -> Unit,
+        /** Geri / ileri düğmesine uzun basma: sekme geçmişi. */
+        val onBackLong: () -> Unit,
+        val onForwardLong: () -> Unit,
         val canBookmark: Boolean,
         val bookmarked: Boolean,
         val onBookmark: () -> Unit,
@@ -67,6 +70,8 @@ class MenuSheet(private val context: Context) {
         }
         bind(nav.canGoBack, b.menuNavBack, nav.onBack)
         bind(nav.canGoForward, b.menuNavForward, nav.onForward)
+        if (nav.canGoBack) b.menuNavBack.setOnLongClickListener { dismiss(); nav.onBackLong(); true }
+        if (nav.canGoForward) b.menuNavForward.setOnLongClickListener { dismiss(); nav.onForwardLong(); true }
         if (nav.bookmarked) {
             b.menuNavBookmark.setImageResource(R.drawable.ic_bookmark_filled)
             b.menuNavBookmark.contentDescription = context.getString(R.string.remove_bookmark)
@@ -84,7 +89,8 @@ class MenuSheet(private val context: Context) {
     class Zoom(val percent: Int, val step: (Int) -> Int)
 
 
-    fun show(items: List<Item>, nav: Nav? = null, onPick: (Int) -> Unit) {
+    /** [header] doluysa listenin üstünde durur (bağlantı menüsünde adres). */
+    fun show(items: List<Item>, nav: Nav? = null, header: View? = null, onPick: (Int) -> Unit) {
         val dialog = BottomSheetDialog(context)
         val density = context.resources.displayMetrics.density
 
@@ -101,6 +107,11 @@ class MenuSheet(private val context: Context) {
             background = ContextCompat.getDrawable(context, R.drawable.bg_sheet_drag_handle)
         }
         root.addView(dragHandle)
+
+        header?.let {
+            root.addView(it, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
 
         val list = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)

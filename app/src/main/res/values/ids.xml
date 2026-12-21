@@ -11,4 +11,5 @@
     <item name="orbit_page_zoom_script" type="id" />
     <!-- WebView'e bağlı sayfa içi çevirmen (PageTranslator). -->
     <item name="orbit_translator" type="id" />
+    <item name="paste_and_go" type="id" />
 </resources>

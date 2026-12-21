@@ -129,10 +129,20 @@ published and installs it as an update over your current one.
 - A Most Visited grid built from your history, with each site's favicon on the tile.
 - The **Add** tile opens a small form (name optional, address required); long-press a
   shortcut you added to edit or remove it.
+- Long-press any shortcut to open it in a new or private tab.
 - Long-press a shortcut that came from history to drop it from the grid. Your history is
   kept and the site stays gone even after you visit it again.
 - **Reset home shortcuts** in Settings → Appearance brings everything back.
 - The grid widens with the screen: 4 columns on phones, 6 on wide screens, 8 on large tablets.
+
+### Links, tabs and history
+
+- Long-press a link or image to open it in a new or private tab, copy its address,
+  download it or share it. New tabs open in the background and load when you switch to them.
+- Long-press Back (three-button navigation, the tablet toolbar or the phone menu) to see the
+  tab's history and jump several pages at once.
+- Long-press the tabs button for new tab, private tab, close tab and **Reopen closed tab**.
+- Long-press the address bar for **Paste and go**.
 
 ### Phones, tablets, foldables and landscape
 

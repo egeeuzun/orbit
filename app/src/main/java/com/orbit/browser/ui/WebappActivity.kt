@@ -193,7 +193,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
     override fun onPageStarted(tab: Tab) = Unit
     override fun onPageFinished(tab: Tab) = Unit
     override fun onBlockedCountChanged(tab: Tab) = Unit
-    override fun onExternalIntent(uri: Uri): Boolean = false
+    override fun onExternalIntent(tab: Tab, uri: Uri): Boolean = false
 
     /** Oluşturucu öldü; görünüm yalnızca yok edilebilir. */
     private var rendererGone = false

@@ -374,4 +374,28 @@
     <string name="qr_copied">Kopyalandı</string>
     <string name="qr_close">Kapat</string>
     <string name="qr_wifi_copy_password">Şifreyi kopyala</string>
+
+    <!-- Link menu, tab history, sign-in -->
+    <string name="link_open_new_tab">Yeni sekmede aç</string>
+    <string name="link_open_private_tab">Gizli sekmede aç</string>
+    <string name="link_copy">Bağlantı adresini kopyala</string>
+    <string name="link_copy_text">Bağlantı metnini kopyala</string>
+    <string name="link_download">Bağlantıyı indir</string>
+    <string name="link_share">Bağlantıyı paylaş</string>
+    <string name="image_open_new_tab">Resmi yeni sekmede aç</string>
+    <string name="image_download">Resmi indir</string>
+    <string name="image_copy_address">Resim adresini kopyala</string>
+    <string name="tab_opened">Yeni sekmede açıldı</string>
+    <string name="tab_switch">Geç</string>
+    <string name="reopen_closed_tab">Kapatılan sekmeyi aç</string>
+    <string name="show_full_history">Tüm geçmişi göster</string>
+    <string name="paste_and_go">Yapıştır ve git</string>
+    <string name="auth_title">Oturum aç</string>
+    <string name="auth_message">%1$s kullanıcı adı ve parola istiyor.</string>
+    <string name="auth_user">Kullanıcı adı</string>
+    <string name="auth_password">Parola</string>
+    <string name="auth_sign_in">Oturum aç</string>
+    <string name="resubmit_title">Form yeniden gönderilsin mi?</string>
+    <string name="resubmit_message">Bu sayfa gönderdiğiniz bilgilerle açıldı. Yenilemek bilgileri yeniden gönderir; satın alma gibi bir işlem tekrarlanabilir.</string>
+    <string name="resubmit_send">Yeniden gönder</string>
 </resources>

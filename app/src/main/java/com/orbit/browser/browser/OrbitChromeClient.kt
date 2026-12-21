@@ -10,6 +10,7 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import com.orbit.browser.util.UrlUtils
 
 /**
  * Başlık/ikon/ilerleme, tam ekran video, dosya seçici ve yeni pencere
@@ -44,6 +45,9 @@ class OrbitChromeClient(
         fun onGeolocationRequest(tab: Tab, origin: String, callback: GeolocationPermissions.Callback) =
             callback.invoke(origin, false, false)
         fun onGeolocationHidePrompt() {}
+
+        /** Sayfaya uzun basıldı; true dönerse sistemin metin seçimi başlamaz. */
+        fun onPageLongPress(tab: Tab, web: OrbitWebView): Boolean = false
     }
 
     /** Varsayılan uygulama her `console.log`'u logcat'e basıyor; sessizce yutulur. */
@@ -75,8 +79,20 @@ class OrbitChromeClient(
     ): Boolean {
         val result = view.hitTestResult
         val url = result.extra
-        if (!url.isNullOrEmpty()) {
-            return host.onNewWindow(url)
+        when (result.type) {
+            // Yalnızca gerçek bağlantı adresi doğrudan açılır. Betikle açılan
+            // pencerelerde (`href="#"`, `javascript:`) hedef bağlantının
+            // kendisi değildir; onu aşağıdaki transport getirir.
+            WebView.HitTestResult.SRC_ANCHOR_TYPE ->
+                if (UrlUtils.isHttp(url) && !sameDocument(url, view.url)) return host.onNewWindow(url)
+            // Bağlantı içindeki görselde `extra` görselin adresidir; eskiden
+            // bağlantı yerine görsel açılıyordu. Bağlantı ayrıca istenir.
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> if (isUserGesture) {
+                LinkTarget.request(view) { target ->
+                    if (UrlUtils.isHttp(target.url)) host.onNewWindow(target.url)
+                }
+                return false
+            }
         }
         if (resultMsg != null) {
             val newTab = host.onCreateNewTab() ?: return false
@@ -89,6 +105,9 @@ class OrbitChromeClient(
         }
         return false
     }
+
+    private fun sameDocument(a: String?, b: String?): Boolean =
+        a != null && b != null && a.substringBefore('#') == b.substringBefore('#')
 
     override fun onCloseWindow(window: WebView) {
         host.onCloseTab(tab)

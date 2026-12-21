@@ -35,7 +35,15 @@ class OrbitWebViewClient(
         fun onPageStarted(tab: Tab)
         fun onPageFinished(tab: Tab)
         fun onBlockedCountChanged(tab: Tab)
-        fun onExternalIntent(uri: Uri): Boolean
+        fun onExternalIntent(tab: Tab, uri: Uri): Boolean
+
+        /** Sunucu kullanıcı adı/parola istiyor (HTTP 401); varsayılan: iptal. */
+        fun onHttpAuthRequest(tab: Tab, handler: android.webkit.HttpAuthHandler, host: String) =
+            handler.cancel()
+
+        /** Yenilenen sayfa bir form gönderimiydi; varsayılan: yeniden gönderme. */
+        fun onFormResubmission(tab: Tab, dontResend: android.os.Message, resend: android.os.Message) =
+            dontResend.sendToTarget()
 
         /**
          * WebView'in oluşturucu süreci öldü (çoğunlukla düşük bellekte
@@ -258,12 +266,30 @@ class OrbitWebViewClient(
         }
     }
 
+    override fun onReceivedHttpAuthRequest(
+        view: WebView,
+        handler: android.webkit.HttpAuthHandler,
+        host: String,
+        realm: String
+    ) = callbacks.onHttpAuthRequest(tab, handler, host)
+
+    override fun onFormResubmission(
+        view: WebView,
+        dontResend: android.os.Message,
+        resend: android.os.Message
+    ) = callbacks.onFormResubmission(tab, dontResend, resend)
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         val scheme = uri.scheme?.lowercase()
         // http/https dışındaki şemalar (tel:, mailto:, intent:, market:) sisteme devredilir.
         if (scheme != null && scheme != "http" && scheme != "https" && scheme != "about") {
-            return callbacks.onExternalIntent(uri)
+            // `intent:` herhangi bir uygulamayı açabilir: reklam betiği kendi
+            // kendine mağazaya atamasın diye dokunuş (ya da onun yönlendirmesi) aranır.
+            if (scheme == "intent" && !request.hasGesture() &&
+                !(android.os.Build.VERSION.SDK_INT >= 24 && request.isRedirect)
+            ) return true
+            return callbacks.onExternalIntent(tab, uri)
         }
         if (prefs.doNotTrack && withPrivacyHeaders(view, request)) return true
         return false

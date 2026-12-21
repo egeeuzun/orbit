@@ -7,7 +7,18 @@ import android.webkit.WebStorage
 /** Çerezler, yerel depolama, geçmiş ve önbellek dosyaları. */
 object BrowsingData {
 
+    /** Her temizlikte artar; bellekteki geçmiş kopyaları (kapatılan sekmeler) buna bakar. */
+    @Volatile
+    var generation = 0
+        private set
+
+    /** Geçmiş silindi: kapatılan sekmeler yeniden açılamasın. */
+    fun forgetClosedTabs() {
+        generation++
+    }
+
     fun clear(context: Context, clearHistory: Boolean = true) {
+        if (clearHistory) forgetClosedTabs()
         CookieManager.getInstance().apply {
             removeAllCookies(null)
             flush()

@@ -41,6 +41,8 @@ import com.orbit.browser.browser.OrbitChromeClient
 import com.orbit.browser.browser.DownloadHelper
 import com.orbit.browser.browser.FaviconStore
 import com.orbit.browser.browser.IncognitoProfiles
+import com.orbit.browser.browser.LinkTarget
+import com.orbit.browser.browser.OrbitWebView
 import com.orbit.browser.browser.OrbitWebViewClient
 import com.orbit.browser.browser.PageTranslator
 import com.orbit.browser.browser.Tab
@@ -172,7 +174,14 @@ class MainActivity : AppCompatActivity(),
         fileCallback = null
         callback.onReceiveValue(
             if (result.resultCode == Activity.RESULT_OK) {
-                WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+                // `parseResult` eski WebView'lerde çoklu seçimin (clipData)
+                // yalnızca ilk dosyasını veriyor.
+                val clip = result.data?.clipData
+                if (clip != null && clip.itemCount > 0) {
+                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.toTypedArray()
+                } else {
+                    WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+                }
             } else null
         )
     }
@@ -181,7 +190,13 @@ class MainActivity : AppCompatActivity(),
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.getStringExtra(ListActivity.EXTRA_URL)?.let { load(it) }
+            result.data?.getStringExtra(ListActivity.EXTRA_URL)?.let { url ->
+                when (result.data?.getStringExtra(ListActivity.EXTRA_OPEN_IN)) {
+                    ListActivity.OPEN_TAB -> openForeground(url, incognito = false)
+                    ListActivity.OPEN_PRIVATE -> openForeground(url, incognito = true)
+                    else -> load(url)
+                }
+            }
         }
     }
 
@@ -309,7 +324,7 @@ class MainActivity : AppCompatActivity(),
             val restored = restore && tabs.restoreSession(selectRestored = initialUrl == null)
             if (initialUrl != null) {
                 // Eski sekmelerin yanında yeni sekmede açılır.
-                tabs.newTab(initialUrl)
+                tabs.newTab(initialUrl).fromExternal = isExternalLink(intent)
             } else if (!restored) {
                 tabs.newTab(prefs.homePage)
             }
@@ -354,10 +369,13 @@ class MainActivity : AppCompatActivity(),
             // yapılamıyor — sonucunda yeni sekmede eski URL görünüyordu.
             hideKeyboard()
             hideSuggestions()
-            tabs.newTab(url)
+            tabs.newTab(url).fromExternal = isExternalLink(intent)
             refreshChromeNow()
         }
     }
+
+    /** Başka uygulamadan açılan bağlantı mı: "geri" sonunda o uygulamaya döner. */
+    private fun isExternalLink(intent: Intent?): Boolean = intent?.action == Intent.ACTION_VIEW
 
     /** Paylaşılan metin, açılan bağlantı veya arama sorgusu. */
     private fun startUrl(intent: Intent?): String? {
@@ -525,6 +543,8 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onDestroy() {
+        authDialog?.dismiss()
+        binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
         recoveryHandler.removeCallbacksAndMessages(null)
@@ -675,6 +695,10 @@ class MainActivity : AppCompatActivity(),
             if (e.action == android.view.MotionEvent.ACTION_UP) showSiteInfo()
             true
         }
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            binding.urlBar.customInsertionActionModeCallback = pasteAndGo
+            binding.urlBar.customSelectionActionModeCallback = pasteAndGo
+        }
         binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
             updateSecurityIndicator(tabs.current, tabs.current?.isHome != false)
             if (hasFocus) {
@@ -731,6 +755,36 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    /** Adres çubuğunun uzun basma menüsüne "Yapıştır ve git" ekler. */
+    private val pasteAndGo = object : android.view.ActionMode.Callback {
+        private val clipboard
+            get() = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+
+        override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+            // Yalnızca tür okunur; içerik okunsaydı Android 12+ her seferinde uyarırdı.
+            if (clipboard?.primaryClipDescription?.hasMimeType("text/*") == true) {
+                menu.add(0, R.id.paste_and_go, 1, R.string.paste_and_go)
+            }
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+
+        override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
+            if (item.itemId != R.id.paste_and_go) return false
+            val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.trim().orEmpty()
+            mode.finish()
+            // Kopyalatılan betik açık sayfada çalıştırılmasın (self-XSS).
+            if (text.isNotEmpty() && !text.startsWith("javascript:", ignoreCase = true)) {
+                load(UrlUtils.normalizeOrSearch(text, prefs.searchEngine))
+            }
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: android.view.ActionMode) = Unit
+    }
+
     private fun requestSuggestions() {
         if (!binding.urlBar.hasFocus() || isFinishing) return
         val query = binding.urlBar.text?.toString().orEmpty()
@@ -756,9 +810,12 @@ class MainActivity : AppCompatActivity(),
             binding.navForward.visibility = View.VISIBLE
             binding.navBack.setOnClickListener { goBack() }
             binding.navForward.setOnClickListener { goForward() }
+            binding.navBack.setOnLongClickListener { showTabHistory(forward = false) }
+            binding.navForward.setOnLongClickListener { showTabHistory(forward = true) }
         }
         binding.navHome.setOnClickListener { load(Prefs.HOME_URL) }
         binding.navTabs.setOnClickListener { showTabs() }
+        binding.navTabs.setOnLongClickListener { showTabsMenu(it); true }
         binding.navMenu.setOnClickListener { showMenu() }
     }
 
@@ -922,19 +979,54 @@ class MainActivity : AppCompatActivity(),
                     tabs.current?.let { tabs.isDormant(it) } == true ->
                         loadDormantTab(tabs.current ?: return)
                     tabs.current?.webView?.canGoBack() == true -> goBack()
-                    tabs.size > 1 -> {
-                        tabs.current?.let { tabs.close(it) }
-                        refreshChromeNow()
-                    }
-                    else -> finish()
+                    else -> leaveTabRoot()
                 }
             }
         })
     }
 
+    /** Geçmişin başında "geri": sekmenin nereden açıldığına göre davranır. */
+    private fun leaveTabRoot() {
+        val tab = tabs.current ?: return finish()
+        when {
+            // Bağlantıyı açan uygulamaya dönülür; öbür sekmeler açık kalır.
+            tab.fromExternal && tabs.size > 1 -> {
+                tabs.close(tab)
+                refreshChromeNow()
+                moveTaskToBack(true)
+            }
+            tab.parent != null -> {
+                tabs.close(tab)
+                refreshChromeNow()
+            }
+            !tab.isHome && tab.startedAtHome -> showHome(tab)
+            tabs.size > 1 -> {
+                tabs.close(tab)
+                refreshChromeNow()
+            }
+            else -> finish()
+        }
+    }
+
+    private fun showHome(tab: Tab) {
+        hideKeyboard()
+        hideSuggestions()
+        isLoading = false
+        tabs.resetToHome(tab)
+        refreshChromeNow()
+    }
+
     private fun goBack() {
-        val web = tabs.current?.webView ?: return
-        if (web.canGoBack()) navigateHistory(-1) else load(Prefs.HOME_URL)
+        val tab = tabs.current ?: return
+        val web = tab.webView ?: return
+        when {
+            web.canGoBack() -> navigateHistory(-1)
+            tab.parent != null -> {
+                tabs.close(tab)
+                refreshChromeNow()
+            }
+            !tab.isHome -> showHome(tab)
+        }
     }
 
     private fun goForward() {
@@ -959,6 +1051,75 @@ class MainActivity : AppCompatActivity(),
         }
         web.goBackOrForward(delta)
         refreshChrome()
+    }
+
+    /**
+     * Geri/ileri düğmesine uzun basınca sekmenin geçmişi: en yakın sayfa üstte.
+     * @return gösterilecek kayıt varsa true
+     */
+    private fun showTabHistory(forward: Boolean): Boolean {
+        val tab = tabs.current ?: return false
+        val web = tab.webView ?: return false
+        val list = web.copyBackForwardList()
+        val now = list.currentIndex
+        val indexes = (if (forward) now + 1 until list.size else now - 1 downTo 0).take(MAX_TAB_HISTORY)
+        if (indexes.isEmpty()) return false
+        hideKeyboard()
+        hideSuggestions()
+        val items = indexes.mapNotNull { i ->
+            val entry = list.getItemAtIndex(i) ?: return@mapNotNull null
+            val home = entry.url == "about:blank"
+            MenuSheet.Item(
+                i - now,
+                if (home) R.drawable.ic_home else R.drawable.ic_globe,
+                if (home) getString(R.string.home) else UrlUtils.titleOrHost(entry.title, entry.url)
+            )
+        } + MenuSheet.Item(ID_FULL_HISTORY, R.drawable.ic_history, getString(R.string.show_full_history))
+        MenuSheet(this).show(items) { delta ->
+            if (delta == ID_FULL_HISTORY) {
+                openList(ListActivity.MODE_HISTORY)
+                return@show
+            }
+            // Sayfa bu arada gezindiyse uzaklıklar artık başka kaydı gösterir.
+            if (tabs.current === tab && tab.webView === web &&
+                web.copyBackForwardList().currentIndex == now
+            ) navigateHistory(delta)
+        }
+        return true
+    }
+
+    /**
+     * Sistem "geri" düğmesine uzun basma (üç düğmeli gezinme). `onKeyLongPress`
+     * bazı sürümlerde gelmediği için süre burada ölçülür. Hareketle gezinmede
+     * tuş olayı yoktur; orada menüdeki geri düğmesine uzun basılır.
+     */
+    private var backLongPressed = false
+    private val backLongPress = Runnable {
+        if (!isFinishing && customView == null && !findBarOpen) {
+            backLongPressed = showTabHistory(forward = false)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            backLongPressed = false
+            binding.root.removeCallbacks(backLongPress)
+            binding.root.postDelayed(
+                backLongPress, android.view.ViewConfiguration.getLongPressTimeout().toLong()
+            )
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            binding.root.removeCallbacks(backLongPress)
+            if (backLongPressed) {
+                backLongPressed = false
+                return true
+            }
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private var appliedCanBack: Boolean? = null
@@ -1318,6 +1479,8 @@ class MainActivity : AppCompatActivity(),
             canGoForward = web?.canGoForward() == true,
             onBack = { goBack() },
             onForward = { goForward() },
+            onBackLong = { showTabHistory(forward = false) },
+            onForwardLong = { showTabHistory(forward = true) },
             canBookmark = hasPage,
             bookmarked = bookmarked,
             onBookmark = { onPick(ID_BOOKMARK) },
@@ -1326,7 +1489,7 @@ class MainActivity : AppCompatActivity(),
         )
         // Yer imi satırı telefonda menünün ikon satırında, tablette çubukta.
         val shown = if (nav == null && barBookmark == null) items else items.filter { it.id != ID_BOOKMARK }
-        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, shown, nav, onPick) else menu.show(shown, nav, onPick)
+        if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, shown, nav, onPick) else menu.show(shown, nav, onPick = onPick)
     }
 
     /** Sekmedeki sitenin geçerli sayfa yakınlaştırması. */
@@ -1459,12 +1622,234 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun shareUrl(url: String, title: String?) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-            putExtra(Intent.EXTRA_SUBJECT, title.orEmpty())
+        LinkActions.share(this, url, title)
+    }
+
+    // ------------------------------------------------------------ bağlantı menüsü
+
+    override fun onPageLongPress(tab: Tab, web: OrbitWebView): Boolean {
+        if (tab !== tabs.current || tab.isHome) return false
+        val hit = web.hitTestResult
+        val extra = hit.extra
+        when (hit.type) {
+            WebView.HitTestResult.SRC_ANCHOR_TYPE,
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE,
+            WebView.HitTestResult.IMAGE_TYPE -> {
+                // Gömülü (`data:`) görselin tek başına sunulacak işlemi yok.
+                if (hit.type == WebView.HitTestResult.IMAGE_TYPE && !UrlUtils.isHttp(extra)) return false
+                LinkTarget.request(web) { target ->
+                    if (isFinishing || tab !== tabs.current || tab.webView !== web) return@request
+                    val link = target.url
+                        ?: extra.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }
+                    val image = target.image
+                        ?: extra.takeIf { hit.type != WebView.HitTestResult.SRC_ANCHOR_TYPE }
+                    showLinkMenu(tab, web, link, target.text, image?.takeIf { UrlUtils.isHttp(it) })
+                }
+            }
+            WebView.HitTestResult.PHONE_TYPE -> showContactMenu("tel:", extra ?: return false)
+            WebView.HitTestResult.EMAIL_TYPE -> showContactMenu("mailto:", extra ?: return false)
+            // Metin ve giriş alanları: sistemin seçimi çalışsın.
+            else -> return false
         }
-        startActivity(Intent.createChooser(intent, getString(R.string.share)))
+        return true
+    }
+
+    private fun showLinkMenu(tab: Tab, web: OrbitWebView, link: String?, text: String?, image: String?) {
+        val items = ArrayList<MenuSheet.Item>()
+        fun add(id: Int, icon: Int, label: Int) {
+            items.add(MenuSheet.Item(id, icon, getString(label)))
+        }
+        if (UrlUtils.isHttp(link)) {
+            // Gizli sekmedeki bağlantı normal sekmeye sızmasın: yalnızca gizli açılır.
+            if (!tab.incognito) add(LINK_NEW_TAB, R.drawable.ic_add, R.string.link_open_new_tab)
+            add(LINK_PRIVATE, R.drawable.ic_incognito, R.string.link_open_private_tab)
+        }
+        // `javascript:` adresi kullanıcıya bir şey ifade etmez.
+        if (link != null && !link.startsWith("javascript:", ignoreCase = true)) {
+            add(LINK_COPY, R.drawable.ic_copy, R.string.link_copy)
+            if (!text.isNullOrBlank()) add(LINK_COPY_TEXT, R.drawable.ic_copy, R.string.link_copy_text)
+            if (UrlUtils.isHttp(link)) {
+                add(LINK_DOWNLOAD, R.drawable.ic_download, R.string.link_download)
+                add(LINK_SHARE, R.drawable.ic_share, R.string.link_share)
+            }
+        }
+        if (image != null) {
+            add(IMAGE_NEW_TAB, R.drawable.ic_image, R.string.image_open_new_tab)
+            add(IMAGE_DOWNLOAD, R.drawable.ic_download, R.string.image_download)
+            add(IMAGE_COPY, R.drawable.ic_copy, R.string.image_copy_address)
+        }
+        if (items.isEmpty()) return
+        hideKeyboard()
+        hideSuggestions()
+        val address = if (items[0].id < IMAGE_NEW_TAB) link.orEmpty() else image.orEmpty()
+        MenuSheet(this).show(items, header = linkHeader(text, address)) { id ->
+            when (id) {
+                LINK_NEW_TAB -> openBackground(link!!, text, tab)
+                // Gizli sekmeden gizli sekme arka planda; normalden geçişte öne gelir.
+                LINK_PRIVATE ->
+                    if (tab.incognito) openBackground(link!!, text, tab)
+                    else openForeground(link!!, incognito = true, parent = tab)
+                LINK_COPY -> LinkActions.copy(this, link!!)
+                LINK_COPY_TEXT -> LinkActions.copy(this, text!!)
+                LINK_DOWNLOAD -> downloadFromPage(link!!, web)
+                LINK_SHARE -> LinkActions.share(this, link!!, text)
+                IMAGE_NEW_TAB -> openBackground(image!!, null, tab)
+                IMAGE_DOWNLOAD -> downloadFromPage(image!!, web)
+                IMAGE_COPY -> LinkActions.copy(this, image!!)
+            }
+        }
+    }
+
+    /** Telefon ve e-posta bağlantıları (`tel:`, `mailto:`). */
+    private fun showContactMenu(scheme: String, value: String) {
+        val items = listOf(
+            MenuSheet.Item(LINK_NEW_TAB, R.drawable.ic_forward, getString(R.string.qr_open)),
+            MenuSheet.Item(LINK_COPY, R.drawable.ic_copy, getString(R.string.qr_copy))
+        )
+        MenuSheet(this).show(items, header = linkHeader(null, value)) { id ->
+            if (id == LINK_COPY) LinkActions.copy(this, value)
+            else openExternally(Uri.parse(scheme + Uri.encode(value, "@+?=&%,")))
+        }
+    }
+
+    /** Menünün üstünde bağlantının metni ve tam adresi: nereye gidildiği görülsün. */
+    private fun linkHeader(text: String?, address: String): View {
+        val density = resources.displayMetrics.density
+        val side = (20 * density).toInt()
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(side, (4 * density).toInt(), side, (10 * density).toInt())
+        }
+        fun line(value: String, size: Float, color: Int, lines: Int) = box.addView(
+            android.widget.TextView(this).apply {
+                this.text = value
+                textSize = size
+                maxLines = lines
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(MaterialColors.getColor(binding.root, color))
+            }
+        )
+        if (!text.isNullOrBlank()) {
+            line(text, 15f, com.google.android.material.R.attr.colorOnSurface, 1)
+        }
+        // Dev adresler (izleme parametreleri) ölçümü yavaşlatmasın.
+        line(address.take(500), 13f, com.google.android.material.R.attr.colorOnSurfaceVariant, 2)
+        return box
+    }
+
+    private fun downloadFromPage(url: String, web: OrbitWebView) =
+        startDownload(url, web.settings.userAgentString, null, null, -1, web)
+
+    private fun openForeground(url: String, incognito: Boolean, parent: Tab? = null) {
+        hideKeyboard()
+        hideSuggestions()
+        tabs.newTab(url, incognito, parent = parent)
+        refreshChromeNow()
+        if (incognito && !IncognitoProfiles.supported) toast(getString(R.string.incognito_cookies_note))
+    }
+
+    /** Sekme arkada açılır; kullanıcı okuduğu sayfada kalır, isterse hemen geçer. */
+    private fun openBackground(url: String, title: String?, parent: Tab?) {
+        val opened = tabs.newTab(url, parent?.incognito == true, select = false, parent = parent)
+        opened.title = title.orEmpty()
+        refreshChromeNow()
+        val bar = com.google.android.material.snackbar.Snackbar.make(
+            binding.root, R.string.tab_opened, com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+        )
+        if (!urlBarOnTop) bar.anchorView = binding.bottomContainer
+        bar.setAction(R.string.tab_switch) {
+            if (opened in tabs.tabs) {
+                tabs.select(opened)
+                refreshChromeNow()
+            }
+        }
+        bar.show()
+    }
+
+    /** Sekmeler düğmesine uzun basma: sık kullanılan sekme işlemleri. */
+    private fun showTabsMenu(anchor: View) {
+        androidx.appcompat.widget.PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, R.string.new_tab)
+            menu.add(0, 2, 1, R.string.new_incognito_tab)
+            menu.add(0, 3, 2, R.string.close_tab)
+            menu.add(0, 4, 3, R.string.reopen_closed_tab).isEnabled = tabs.canReopenClosed
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> openNewTab(incognito = false)
+                    2 -> openNewTab(incognito = true)
+                    3 -> { tabs.current?.let { tabs.close(it) }; refreshChromeNow() }
+                    4 -> reopenClosedTab()
+                }
+                true
+            }
+        }.show()
+    }
+
+    private fun reopenClosedTab() {
+        hideKeyboard()
+        hideSuggestions()
+        if (tabs.reopenClosed()) refreshChromeNow()
+    }
+
+    // ------------------------------------------------------------ oturum açma / form
+
+    private var authDialog: AlertDialog? = null
+
+    /** Yönlendirici arayüzü gibi HTTP parolası isteyen sayfalar. */
+    override fun onHttpAuthRequest(tab: Tab, handler: android.webkit.HttpAuthHandler, host: String) {
+        if (isFinishing || tab !== tabs.current || authDialog != null) {
+            handler.cancel()
+            return
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val user = android.widget.EditText(this).apply {
+            setHint(R.string.auth_user)
+            setSingleLine()
+        }
+        val password = android.widget.EditText(this).apply {
+            setHint(R.string.auth_password)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val form = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(user)
+            addView(password)
+        }
+        var answered = false
+        authDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.auth_title)
+            .setMessage(getString(R.string.auth_message, host))
+            .setView(form)
+            .setPositiveButton(R.string.auth_sign_in) { _, _ ->
+                answered = true
+                handler.proceed(user.text.toString(), password.text.toString())
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener {
+                authDialog = null
+                if (!answered) handler.cancel()
+            }
+            .show()
+    }
+
+    override fun onFormResubmission(tab: Tab, dontResend: android.os.Message, resend: android.os.Message) {
+        if (isFinishing || tab !== tabs.current) {
+            dontResend.sendToTarget()
+            return
+        }
+        var answered = false
+        AlertDialog.Builder(this)
+            .setTitle(R.string.resubmit_title)
+            .setMessage(R.string.resubmit_message)
+            .setPositiveButton(R.string.resubmit_send) { _, _ ->
+                answered = true
+                resend.sendToTarget()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { if (!answered) dontResend.sendToTarget() }
+            .show()
     }
 
     // ---------------------------------------------------- başlangıç kısayolları
@@ -1476,29 +1861,37 @@ class MainActivity : AppCompatActivity(),
      */
     private fun showShortcutOptions(entry: BrowserDb.Entry, pinned: Boolean) {
         val label = entry.title.ifBlank { UrlUtils.forDisplay(entry.url) }
-        if (!pinned) {
-            AlertDialog.Builder(this)
-                .setTitle(label)
-                .setMessage(R.string.shortcut_remove_confirm)
-                .setPositiveButton(R.string.shortcut_remove) { _, _ -> hideShortcut(entry) }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
-            return
-        }
-        val options = arrayOf(
-            getString(R.string.shortcut_edit),
-            getString(R.string.shortcut_remove)
-        )
+        val tab = tabs.current
+        val options = ArrayList<Int>()
+        if (tab?.incognito != true) options.add(R.string.link_open_new_tab)
+        options.add(R.string.link_open_private_tab)
+        if (pinned) options.add(R.string.shortcut_edit)
+        options.add(R.string.shortcut_remove)
         AlertDialog.Builder(this)
             .setTitle(label)
-            .setItems(options) { _, which ->
-                if (which == 0) {
-                    showShortcutEditor(entry)
-                } else {
-                    prefs.pinnedShortcuts = prefs.pinnedShortcuts.filterNot { it.url == entry.url }
-                    binding.homeView.refresh(db)
+            .setItems(options.map { getString(it) }.toTypedArray()) { _, which ->
+                when (options[which]) {
+                    R.string.link_open_new_tab -> openBackground(entry.url, entry.title, tab)
+                    R.string.link_open_private_tab ->
+                        openForeground(entry.url, incognito = true, parent = tab)
+                    R.string.shortcut_edit -> showShortcutEditor(entry)
+                    else -> if (pinned) {
+                        prefs.pinnedShortcuts = prefs.pinnedShortcuts.filterNot { it.url == entry.url }
+                        binding.homeView.refresh(db)
+                    } else {
+                        confirmHideShortcut(entry, label)
+                    }
                 }
             }
+            .show()
+    }
+
+    private fun confirmHideShortcut(entry: BrowserDb.Entry, label: String) {
+        AlertDialog.Builder(this)
+            .setTitle(label)
+            .setMessage(R.string.shortcut_remove_confirm)
+            .setPositiveButton(R.string.shortcut_remove) { _, _ -> hideShortcut(entry) }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -1750,7 +2143,9 @@ class MainActivity : AppCompatActivity(),
                 hideSuggestions()
                 tabs.closeAllToHome()
                 refreshChromeNow()
-            }
+            },
+            canReopen = { tabs.canReopenClosed },
+            onReopen = { reopenClosedTab() }
         ).show()
     }
 
@@ -1827,7 +2222,44 @@ class MainActivity : AppCompatActivity(),
         // Arka plan iş parçacığından gelir; sayaç kalkan penceresinde okunur.
     }
 
-    override fun onExternalIntent(uri: Uri): Boolean = openExternally(uri)
+    override fun onExternalIntent(tab: Tab, uri: Uri): Boolean =
+        if (uri.scheme.equals("intent", ignoreCase = true)) openIntentUri(tab, uri) else openExternally(uri)
+
+    /**
+     * `intent://…#Intent;…;end` bağlantısı (harita, mağaza, mesajlaşma
+     * düğmeleri). Uygulama yoksa sitenin verdiği yedek adres açılır.
+     */
+    private fun openIntentUri(tab: Tab, uri: Uri): Boolean {
+        val intent = try {
+            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+        } catch (_: java.net.URISyntaxException) {
+            toast(getString(R.string.no_app_for_link))
+            return true
+        }
+        // Sayfa yalnızca tarayıcıdan açılmaya izin veren etkinlikleri
+        // başlatabilsin; belirli bir bileşeni hedefleyemesin, izin veremesin.
+        val fallback = intent.getStringExtra("browser_fallback_url")
+        intent.addCategory(Intent.CATEGORY_BROWSABLE)
+        intent.component = null
+        intent.selector = null
+        intent.clipData = null
+        intent.removeExtra("browser_fallback_url")
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        // Orbit'in kendisine dönen istek döngü olurdu; o da yedeğe düşer.
+        val opened = intent.`package` != packageName && try {
+            startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!opened) {
+            if (UrlUtils.isHttp(fallback)) tab.webView?.loadUrl(fallback!!, tabs.extraHeaders())
+            else toast(getString(R.string.no_app_for_link))
+        }
+        return true
+    }
 
     override fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {
         if (tab !== tabs.current) return
@@ -2143,7 +2575,7 @@ class MainActivity : AppCompatActivity(),
         val allowed = setOf(
             "tel", "mailto", "sms", "mms", "geo", "market",
             "whatsapp", "tg", "t.me", "viber", "vk", "vksms", "ok",
-            "skype", "zoommtg", "intent", "maps"
+            "skype", "zoommtg", "maps"
         )
         if (scheme !in allowed) {
             toast(getString(R.string.no_app_for_link))
@@ -2193,7 +2625,7 @@ class MainActivity : AppCompatActivity(),
         // temizlenmezse eski sekmenin URL'si çubukta kalıyor.
         hideKeyboard()
         hideSuggestions()
-        tabs.newTab(url, tabs.current?.incognito == true, select = true)
+        tabs.newTab(url, tabs.current?.incognito == true, select = true, parent = tabs.current)
         refreshChromeNow()
         return true
     }
@@ -2279,7 +2711,11 @@ class MainActivity : AppCompatActivity(),
         fileCallback?.onReceiveValue(null)
         fileCallback = callback
         return try {
-            filePicker.launch(params.createIntent())
+            val intent = params.createIntent()
+            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            filePicker.launch(intent)
             true
         } catch (_: ActivityNotFoundException) {
             fileCallback = null
@@ -2406,6 +2842,22 @@ class MainActivity : AppCompatActivity(),
         const val ID_QR = 17
         const val ID_VIEW_SOURCE = 18
         const val ID_DEVTOOLS = 19
+
+        // Bağlantı menüsü; IMAGE_* bağlantı işlemlerinden büyük olmalı.
+        const val LINK_NEW_TAB = 1
+        const val LINK_PRIVATE = 2
+        const val LINK_COPY = 3
+        const val LINK_COPY_TEXT = 4
+        const val LINK_DOWNLOAD = 5
+        const val LINK_SHARE = 6
+        const val IMAGE_NEW_TAB = 7
+        const val IMAGE_DOWNLOAD = 8
+        const val IMAGE_COPY = 9
+
+        /** Sekme geçmişinde gösterilen en çok kayıt. */
+        const val MAX_TAB_HISTORY = 10
+        /** Geçmiş uzaklıklarıyla çakışmayan kimlik. */
+        const val ID_FULL_HISTORY = Int.MAX_VALUE
         private const val ERUDA_ASSET = "eruda/eruda.js"
         private val ERUDA_FONT_RE = Regex(
             """@font-face\{font-family:([a-z-]+);src:url\(\\?'data:application/x-font-woff;charset=utf-8;base64,([A-Za-z0-9+/=]+)"""

@@ -24,6 +24,19 @@ class Tab(val id: Long, val incognito: Boolean) {
      */
     var opener: Tab? = null
 
+    /**
+     * Bu sekmenin açıldığı sekme (bağlantı menüsü, `target=_blank`,
+     * `window.open`). Geçmişin başında "geri" bu sekmeyi kapatıp ona döner.
+     * [opener]'dan farklı olarak canlı tutmaz.
+     */
+    var parent: Tab? = null
+
+    /** Başka bir uygulamadan gelen bağlantı: "geri" sonunda o uygulamaya döner. */
+    var fromExternal: Boolean = false
+
+    /** Sekme başlangıç ekranında doğdu: geçmişin başında "geri" oraya döner. */
+    var startedAtHome: Boolean = false
+
     /** Henüz WebView oluşturulmadan yüklenmesi istenen adres. */
     var pendingUrl: String? = null
 
