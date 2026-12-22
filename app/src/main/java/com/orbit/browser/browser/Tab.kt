@@ -115,6 +115,13 @@ class Tab(val id: Long, val incognito: Boolean) {
     @Volatile
     var sslError: android.net.http.SslError? = null
 
+    /** Ana belge açılamadı; hata ekranı bundan çizilir, WebView bırakılınca silinir. */
+    @Volatile
+    var loadError: LoadError? = null
+
+    /** Ağ dönünce kendiliğinden bir kez yenilenen adres; döngü olmasın. */
+    var autoRetriedUrl: String? = null
+
     /** Sekmede açık PDF; web sayfasının (ya da başlangıç ekranının) üstünde durur. */
     var pdf: com.orbit.browser.pdf.PdfPage? = null
         set(value) {

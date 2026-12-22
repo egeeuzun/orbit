@@ -4,6 +4,11 @@
     <!-- Adres çubuğu -->
     <string name="url_hint">Ara veya adres gir</string>
     <string name="search_or_type_url">%1$s ile arayın veya adres yazın</string>
+    <string name="switch_to_tab">Sekmeye geç · %1$s</string>
+    <string name="link_you_copied">Kopyaladığınız bağlantı</string>
+    <string name="text_you_copied">Kopyaladığınız metin</string>
+    <string name="fill_in_address">Adres çubuğuna yaz</string>
+    <string name="clipboard_not_opened">Kopyalanan metin açılamıyor</string>
     <string name="reload">Yenile</string>
     <string name="stop">Durdur</string>
     <string name="tabs">Sekmeler</string>
@@ -275,6 +280,15 @@
     <string name="page_crashed">Sayfa yine bellek yetersizliğinden kapandı. Yeniden denemek için yenile\'ye dokunun</string>
     <string name="page_renderer_crashed_reloaded">Sayfa çöktü, yeniden yükleniyor</string>
     <string name="page_renderer_crashed">Sayfa yine çöktü. Yeniden denemek için yenile\'ye dokunun</string>
+    <string name="load_error_offline">İnternet bağlantısı yok</string>
+    <string name="load_error_offline_message">Wi-Fi ya da mobil veriyi kontrol edin. Bağlantı gelince sayfa yenilenir.</string>
+    <string name="load_error_not_found">Site bulunamadı</string>
+    <string name="load_error_not_found_message">Sunucunun adresi bulunamadı. Adreste yazım hatası olabilir.</string>
+    <string name="load_error_connection">Bağlanılamadı</string>
+    <string name="load_error_connection_message">Site yanıt vermedi ya da bağlantı kesildi.</string>
+    <string name="load_error_generic">Sayfa açılamadı</string>
+    <string name="load_error_generic_message">Sayfa yüklenirken bir sorun oluştu.</string>
+    <string name="load_error_retry">Yeniden dene</string>
     <string name="ssl_error">%1$s sitesinin güvenlik sertifikası doğrulanamadı; sayfa açılmadı.</string>
     <string name="ssl_error_old_android">Bu Android sürümünün sertifika deposu eski olabilir.</string>
     <string name="site_info">Site bilgileri</string>

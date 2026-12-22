@@ -67,22 +67,22 @@ class BrowserDb private constructor(context: Context) :
         async({ suggest(query) }, then)
 
     /**
-     * Adres çubuğu önerileri: yerel geçmiş + isteğe bağlı seçili arama
+     * Adres çubuğu önerileri: yer imleri ve geçmiş + isteğe bağlı seçili arama
      * motoru önerileri.
      *
      * [then] iki kez çağrılabilir: önce yerel sonuçlar hemen, sonra (varsa)
-     * çevrimiçi önerilerle birleşmiş liste. Böylece yerel öneriler ağı
-     * beklemez ve ağ isteği veritabanı iş parçacığını tıkamaz.
+     * çevrimiçi önerilerle birlikte. Böylece yerel öneriler ağı beklemez ve
+     * ağ isteği veritabanı iş parçacığını tıkamaz.
      */
     fun suggestWithOnlineAsync(
         query: String,
         includeOnline: Boolean,
         engineUrl: String,
-        then: (List<Entry>) -> Unit
+        then: (local: List<Match>, online: List<Entry>) -> Unit
     ) {
-        if (includeOnline) latestOnlineQuery = query
-        async({ suggest(query, limit = 5) }) { local ->
-            then(local)
+        latestOnlineQuery = if (includeOnline) query else ""
+        async({ matches(query, limit = 5) }) { local ->
+            then(local, emptyList())
             if (!includeOnline) return@async
             net.execute {
                 // Kullanıcı yazmaya devam ettiyse bu sorgu için ağa çıkılmaz.
@@ -93,18 +93,35 @@ class BrowserDb private constructor(context: Context) :
                     emptyList()
                 }
                 if (online.isEmpty() || latestOnlineQuery != query) return@execute
-                val combined = ArrayList<Entry>(local.size + online.size)
-                combined.addAll(local)
-                for (item in online) {
-                    if (local.none { it.title.equals(item.title, ignoreCase = true) }) {
-                        combined.add(item)
-                    }
-                }
-                val result = if (combined.size > 7) combined.subList(0, 7) else combined
-                main.post { then(result) }
+                main.post { then(local, online) }
             }
         }
     }
+
+    /** Önce yer imleri, sonra geçmiş; aynı adres bir kez. */
+    private fun matches(query: String, limit: Int): List<Match> {
+        val out = LinkedHashMap<String, Match>()
+        val like = likePattern(query)
+        readableDatabase.rawQuery(
+            "SELECT url, title FROM bookmarks WHERE url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' " +
+                "ORDER BY created DESC LIMIT ?",
+            arrayOf(like, like, limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val url = c.getString(0)
+                out[url] = Match(Entry(url, c.getString(1).orEmpty()), bookmark = true)
+            }
+        }
+        for (entry in suggest(query, limit)) {
+            if (out.size >= limit) break
+            if (entry.url !in out) out[entry.url] = Match(entry, bookmark = false)
+        }
+        return out.values.toList()
+    }
+
+    /** Sorgudaki `%`, `_` ve `\` joker değil, düz metin. */
+    private fun likePattern(query: String): String =
+        "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
     /** Başlangıç ekranı kısayolları. */
     fun topSitesAsync(limit: Int, then: (List<Entry>) -> Unit) =
@@ -169,10 +186,10 @@ class BrowserDb private constructor(context: Context) :
     /** Adres çubuğu önerileri: sık ve yeni ziyaret edilenler önce. */
     fun suggest(query: String, limit: Int = 6): List<Entry> {
         if (query.isBlank()) return emptyList()
-        val like = "%$query%"
+        val like = likePattern(query)
         val out = ArrayList<Entry>(limit)
         readableDatabase.rawQuery(
-            "SELECT url, title FROM history WHERE url LIKE ? OR title LIKE ? " +
+            "SELECT url, title FROM history WHERE url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' " +
                 "ORDER BY visits DESC, last_visit DESC LIMIT ?",
             arrayOf(like, like, limit.toString())
         ).use { c ->
@@ -357,6 +374,9 @@ class BrowserDb private constructor(context: Context) :
     }
 
     data class Entry(val url: String, val title: String)
+
+    /** Yerel öneri; simgesi kaynağına göre seçilir. */
+    data class Match(val entry: Entry, val bookmark: Boolean)
 
     companion object {
         private const val NAME = "orbit.db"

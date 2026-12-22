@@ -4,6 +4,11 @@
     <!-- Address bar -->
     <string name="url_hint">Search or enter address</string>
     <string name="search_or_type_url">Search with %1$s or enter address</string>
+    <string name="switch_to_tab">Switch to tab · %1$s</string>
+    <string name="link_you_copied">Link you copied</string>
+    <string name="text_you_copied">Text you copied</string>
+    <string name="fill_in_address">Put in address bar</string>
+    <string name="clipboard_not_opened">The copied text can\'t be opened</string>
     <string name="reload">Reload</string>
     <string name="stop">Stop</string>
     <string name="tabs">Tabs</string>
@@ -296,6 +301,15 @@
     <string name="page_crashed">The page was closed again to free memory. Tap reload to try again</string>
     <string name="page_renderer_crashed_reloaded">The page crashed and is reloading</string>
     <string name="page_renderer_crashed">The page crashed again. Tap reload to try again</string>
+    <string name="load_error_offline">No internet connection</string>
+    <string name="load_error_offline_message">Check your Wi-Fi or mobile data. The page will reload when you are back online.</string>
+    <string name="load_error_not_found">Site not found</string>
+    <string name="load_error_not_found_message">The server address could not be found. Check the address for typos.</string>
+    <string name="load_error_connection">Could not connect</string>
+    <string name="load_error_connection_message">The site did not respond or the connection was interrupted.</string>
+    <string name="load_error_generic">Page could not be opened</string>
+    <string name="load_error_generic_message">Something went wrong while loading this page.</string>
+    <string name="load_error_retry">Retry</string>
     <string name="ssl_error">Could not verify the security certificate of %1$s; the page was not opened.</string>
     <string name="ssl_error_old_android">This Android version\'s certificate store may be out of date.</string>
     <string name="site_info">Site information</string>
