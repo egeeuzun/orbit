@@ -116,6 +116,7 @@ class BookmarksBar(
             options.add(R.string.link_open_private_tab)
             options.add(R.string.link_copy)
             options.add(R.string.link_share)
+            options.add(R.string.entry_edit)
             options.add(R.string.entry_delete)
         }
         options.add(R.string.bookmarks_bar_hide)
@@ -132,6 +133,8 @@ class BookmarksBar(
                         R.string.link_open_private_tab -> actions.openInPrivateTab(entry)
                         R.string.link_copy -> LinkActions.copy(context, entry.url)
                         R.string.link_share -> LinkActions.share(context, entry.url, entry.title)
+                        // Çubuk, yazımın ardından dinleyiciyle yenilenir.
+                        R.string.entry_edit -> BookmarkEditor.show(context, db, entry)
                         R.string.entry_delete -> actions.delete(entry)
                     }
                 }
