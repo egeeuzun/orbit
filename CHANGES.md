@@ -1,5 +1,67 @@
 # История изменений / Changelog
 
+## 3 — 22 December 2026
+
+Version bumped from 2.8 to 3 (version code 3000).
+
+### Browsing
+- **PDF viewer:** PDF links open in the tab without being downloaded, as in
+  Chrome and Firefox. The toolbar has the page number, zoom, print and
+  download. Files a site sends as a download are still downloaded.
+  PDFs are drawn in an isolated process, and the viewer can be turned off
+  in Settings > Downloads.
+- **Address bar suggestions** cover open tabs, bookmarks and history, with
+  an icon per type, a fill-in arrow and a row for the link you copied. Text
+  typed in a private tab is no longer sent to the search engine.
+- **Link and image menu** on long-press: open in a new or private tab, copy,
+  download, share.
+- **Tab history** on long-pressing Back, and **reopen closed tab**. Back on
+  a tab's first page returns to the tab or app that opened it.
+- **Open in app or stay on site:** a link that an installed app can open
+  asks first and can remember the answer per site.
+- **History and bookmarks** have search. The full history is reachable, with
+  date headers, and bookmarks can be edited and exported.
+- **Error page** with Retry; it reloads once by itself when the network
+  returns.
+- **Certificate errors** offer "Continue anyway (unsafe)" for router pages
+  and other self-signed hosts. The exception is kept in memory only. Local
+  addresses typed without a scheme open over http.
+- Paste and go, HTTP sign-in and form resubmission dialogs.
+
+### Tablets
+- **Bookmarks bar** below the address bar. It takes no space without
+  bookmarks and can be turned off in Settings > Appearance or from its own
+  long-press menu.
+- **Settings in two panes** from 720 dp wide.
+
+### Look
+- **Accent color:** 20 colors in Settings > Appearance.
+- **Settings** are sorted into categories with search, in grouped cards.
+- All dialogs, menus and sheets share one style; deletes that cannot be
+  undone have a red button.
+
+### Ad blocking
+- `adblock-rust` updated from 0.13.6 to 0.14.0.
+- **Custom rules editor:** full screen, with an on/off switch, import and
+  export. Invalid lines are marked, and the + button builds block, hide and
+  allow rules from an address or a CSS selector.
+- Per-site exceptions to generic hiding rules are honored.
+- The host table that blocks requests while the engine loads never matched
+  anything; it works now and respects exceptions.
+
+### Fixes and performance
+- Background tabs are no longer put to sleep just because you left the app.
+- Private tabs no longer write site icons to disk, and clearing history also
+  removes the icons of sites that are not bookmarked or pinned.
+- `blob:` and `data:` files can be downloaded, and retrying a cancelled
+  download no longer produces a damaged file.
+- Links to mp4, mp3 and webm files play in the tab, and pages whose name
+  ends like a file open instead of downloading.
+- Web apps support file upload and `tel:`, `mailto:` and `intent:` links.
+- Changing the translation language retranslates the page.
+- Suggestions overlay the page instead of resizing it, and clearing data,
+  history, bookmarks and page source no longer block the interface.
+
 ## 2.8 — 9 December 2026
 
 Version bumped from 2.7 to 2.8 (version code 2800).
@@ -29,9 +91,6 @@ Version bumped from 2.7 to 2.8 (version code 2800).
 - **Built-in download manager** with several connections per download,
   pause and resume, and a Downloads screen. It can be turned off to use the
   system download manager.
-- **PDF viewer:** PDF links open in the tab without being downloaded, as in
-  Chrome and Firefox. The toolbar has the page number, zoom, print and
-  download. Files a site sends as a download are still downloaded.
 - **QR code scanner** from the camera or an image, on the start page and in
   the menu.
 - **Find in page** bar as in Chrome, with a match count and previous/next.

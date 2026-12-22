@@ -14,7 +14,7 @@
 
 | | |
 |---|---|
-| **Version** | 2.8 (version code 2800) |
+| **Version** | 3 (version code 3000) |
 | **Ad blocking engine** | Brave [`adblock-rust`](https://github.com/brave/adblock-rust) 0.14.0, patched copy in `rust/adblock-jni/vendor/adblock` |
 | **Android** | 5.0 and newer (minSdk 21, targetSdk 36) |
 | **ABIs** | arm64-v8a, armeabi-v7a, x86_64, universal |
@@ -29,36 +29,56 @@ Android 5.0 to the latest release.
 
 ## Screenshots
 
-| Start page | Menu | Shield | Translate |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/start-page-2.8.png" width="200" alt="Start page with the Most Visited shortcut grid, dark theme"> | <img src="docs/screenshots/menu-2.8.png" width="200" alt="Browser menu with back, forward, bookmark and reload buttons above the menu items"> | <img src="docs/screenshots/shield-2.8.png" width="200" alt="Shield sheet on developer.mozilla.org with blocking level and network requests"> | <img src="docs/screenshots/translate-2.8.png" width="200" alt="Translate sheet on en.wikipedia.org"> |
-| Most Visited tiles carry each site's favicon, and the **Add** tile lets you pin your own shortcuts. The pill above shows how many requests have been blocked so far; the QR button scans a code. | Back, forward, bookmark and reload on top; zoom, find in page, downloads, QR scanner and page source below. | Per-site protection toggle, Standard or Strict blocking level, counts for the page and the install, and the network requests panel. | The source language is detected and the target is yours to pick; the page keeps its layout and links. |
+### Tablet
 
-<img src="docs/screenshots/tablet-2.8.png" width="800" alt="Orbit on a Galaxy Tab Pro 8.4 in landscape, dark theme: tab strip with the menu button, toolbar with back, forward, reload and home, developer.android.com open">
+<img src="docs/screenshots/tablet-3.png" width="800" alt="Orbit on a tablet in dark theme: tab strip, toolbar, bookmarks bar and NASA's James Webb Space Telescope page open">
 
-Galaxy Tab Pro 8.4 (SM-T320), landscape, dark theme. Tablets get a tab strip above the
-address bar with the **+** button right after the last tab and the ⋮ menu at the end, and a
-toolbar with back, forward, reload, home and bookmark buttons.
+Tablets get a desktop-style layout: a tab strip on top, a toolbar with back, forward, reload,
+home and bookmark buttons, and a **bookmarks bar** with each site's icon below it.
 
-## What's new in 2.8
+|                                                                    Start page                                                                    |                                                            Accent color                                                            |
+| :----------------------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/tablet-start-3.png" width="400" alt="Tablet start page with the bookmarks bar and an eight-column Most Visited grid"> | <img src="docs/screenshots/tablet-accent-3.png" width="400" alt="Accent color picker with 20 colors over the Appearance settings"> |
+|                                         Eight columns of shortcuts, built from the sites you visit most.                                         |                                     20 accent colors for buttons, switches, menus and dialogs.                                     |
 
-- **Site info and permissions:** tap the lock for the certificate, the site's cookies and
-  data, and its camera, microphone and location permissions. Passkeys work where WebView
-  supports them.
-- **Stronger blocking options:** Standard or Strict blocking level, WebRTC blocking, DNT
-  and GPC headers, and a network requests panel in the shield sheet.
-- **Built-in download manager:** several connections per download, pause and resume, and
-  a Downloads screen.
-- **Import from other browsers:** bookmarks and history from Chrome, Brave, Edge and other
-  Chromium browsers or Firefox. Long-press an entry in Bookmarks or History to delete it.
-- **Site data screen** in Settings, and clearing data now asks first.
-- **QR code scanner**, Chrome-style **find in page**, per-site **page zoom**, **view page
-  source** and built-in **Eruda** developer tools.
-- **Custom start screen photo**, **close all tabs**, site icons in the tab list, and a new
-  toolbar on phones and tablets.
-- **Memory:** the number of live tabs follows the device's RAM, tabs come back after the
-  system kills Orbit, and the ad blocking engine recovers from a damaged cache or an
-  interrupted build. Ad blocking works again on Android 5–7.
+<img src="docs/screenshots/tablet-settings-3.png" width="800" alt="Two-pane settings on a tablet with the Ad blocking category open">
+
+Settings open in two panes on wide screens, with a search field over all categories.
+
+### Phone
+
+|                                                 Start page                                                  |                                                       Address bar                                                        |                                              Link menu                                               |                                  Menu                                  |
+| :---------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------: |
+| <img src="docs/screenshots/start-page-3.png" width="200" alt="Phone start page with the Most Visited grid"> | <img src="docs/screenshots/suggestions-3.png" width="200" alt="Address bar suggestions listing open tabs and bookmarks"> | <img src="docs/screenshots/link-menu-3.png" width="200" alt="Menu shown after long-pressing a link"> | <img src="docs/screenshots/menu-3.png" width="200" alt="Browser menu"> |
+|                    Your most visited sites, shortcuts you add yourself and a QR scanner.                    |                                   Suggestions cover open tabs, bookmarks and history.                                    |                        Long-press a link to open, copy, download or share it.                        |    Navigation on top; zoom, find in page, translate and more below.    |
+
+|                                                    Shield                                                    |                                                                       PDF viewer                                                                       |                                                 Custom rules                                                  |                                                       Translate                                                        |
+| :----------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/shield-3.png" width="200" alt="Shield sheet on bbc.com with 12 blocked requests"> | <img src="docs/screenshots/pdf-3.png" width="200" alt="Illustrated textbook PDF open inside a tab with page number, zoom, print and download buttons"> | <img src="docs/screenshots/custom-rules-3.png" width="200" alt="Custom rules editor with four example rules"> | <img src="docs/screenshots/translate-3.png" width="200" alt="French Wikipedia article translated to English in place"> |
+|                   Per-site switch, blocking level, counts and the network requests panel.                    |                                                   PDFs open in the tab, without a separate download.                                                   |                        Write uBlock-style rules, or build them with the **+** button.                         |                              A French article translated in place, layout and links kept.                              |
+
+## What's new in 3
+
+- **Bookmarks bar on tablets**, below the address bar. Turn it off in Settings → Appearance
+  or from its own long-press menu.
+- **PDF viewer in the tab**, with page number, zoom, print and download. PDFs are drawn in an
+  isolated process.
+- **20 accent colors**, and one look for all dialogs and menus.
+- **New settings:** categories, search, and two panes on tablets.
+- **Custom rules editor:** full screen, marks invalid lines, imports and exports files, and
+  builds block, hide and allow rules for you.
+- **Smarter address bar:** suggestions from open tabs, bookmarks and history, plus the link
+  you copied.
+- **Link and image menu** on long-press, tab history on long-pressing Back, and reopening
+  closed tabs.
+- **Open in app or stay on site:** Orbit asks before handing a link to an installed app, and
+  can remember the answer per site.
+- **History and bookmarks:** search, the full history with date headers, bookmark editing and
+  export.
+- **Error page with Retry** that reloads once by itself when the network returns, and a
+  "continue anyway" choice for certificate errors such as router pages.
+- **Ad blocking:** `adblock-rust` 0.14.0, per-site exceptions to generic hiding rules, and a
+  fixed host table that blocks while the engine is still loading.
 
 The full changelog, in Russian and English, is in [CHANGES.md](CHANGES.md). Builds are on
 the [releases page](https://github.com/egeeuzun/orbit/releases).
@@ -106,6 +126,8 @@ published and installs it as an update over your current one.
 - The Shield item in the menu opens a sheet with blocked counts for the current page and for
   the lifetime of the install.
 - Protection can be turned off per site with one tap.
+- Custom rules in uBlock Origin syntax have their own editor, which checks every line with the
+  engine's parser.
 - `window.open` calls to domains the engine flags as popups are dropped instead of opening a
   window, with a short toast in their place.
 
@@ -139,8 +161,10 @@ published and installs it as an update over your current one.
 - With the address bar on top on a 600 dp+ screen, tabs appear above it with favicons, a
   close button and a **+** right after the last tab; long-press **+** for a private tab.
   Tabs shrink to fit and scroll when they no longer do.
+- A bookmarks bar sits below the address bar on tablets; long-press a bookmark to edit it, or
+  to open it in a new or private tab.
 - With the address bar on top, the ⋮ menu drops down from its button.
-- Settings and About are capped at 720 dp and centred on wide screens.
+- Settings show categories and their content side by side from 720 dp wide.
 - Address bar position is a setting: Automatic (top on tablets, bottom on phones), Always
   top, or Always bottom.
 - Touch targets, address bar height and text size grow on wide screens.
@@ -158,8 +182,8 @@ published and installs it as an update over your current one.
 
 - Google by default, or DuckDuckGo, Bing, Yandex, Brave or Startpage.
 - The address bar hint names the chosen engine.
-- Optional search suggestions; history results appear immediately and online suggestions
-  follow.
+- Open tabs, bookmarks and history are suggested immediately; online search suggestions are
+  optional and follow. Text typed in a private tab is not sent to the search engine.
 
 ### Themes
 
@@ -167,7 +191,8 @@ published and installs it as an update over your current one.
   screen, sheet and dialog.
 - The dark theme is true black with neutral grey surfaces, so black pixels stay off on AMOLED
   screens.
-- Pages are not darkened just because the dark theme is on. **Darken sites** in
+- 20 accent colors in Settings → Appearance, each with its own light and dark tone.
+- Pages are not darkened just because the dark theme is on. **Force dark mode for web pages** in
   Settings → Appearance is a separate option.
 
 ### Tabs and sessions
