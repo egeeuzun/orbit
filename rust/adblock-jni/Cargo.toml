@@ -15,7 +15,7 @@ jni = { version = "0.21", default-features = false }
 # motor `shouldInterceptRequest`'in birden çok iş parçacığından paylaşılıyor.
 # `css-validation`, prosedürel filtrelerin (`:has-text` vb.) düz CSS seçicileri
 # arasına sızıp koca bir CSS bloğunu geçersiz kılmasını engeller.
-adblock = { version = "0.13.11", default-features = false, features = [
+adblock = { version = "0.14.0", default-features = false, features = [
     "embedded-domain-resolver",
     "full-regex-handling",
     "css-validation",

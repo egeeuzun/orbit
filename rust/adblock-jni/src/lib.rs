@@ -11,9 +11,10 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use adblock::blocker::BlockerResult;
+use adblock::engine::RegexDiscardPolicy;
 use adblock::lists::{FilterSet, ParseOptions};
-use adblock::regex_manager::RegexManagerDiscardPolicy;
-use adblock::request::Request;
+use adblock::request::{Request, RequestError};
 use adblock::Engine;
 use std::time::Duration;
 
@@ -52,7 +53,7 @@ impl Handle {
         // Varsayılan 3 dakikada kullanılmayan derlenmiş ifadeler atılıyor:
         // bir sayfayı okuyup bağlantıya dokunan kullanıcıda hepsi yeni
         // sayfanın ilk isteklerinde, ortak kilit altında baştan derleniyordu.
-        engine.set_regex_discard_policy(RegexManagerDiscardPolicy {
+        engine.set_regex_discard_policy(RegexDiscardPolicy {
             cleanup_interval: Duration::from_secs(60),
             discard_unused_time: Duration::from_secs(20 * 60),
         });
@@ -706,6 +707,35 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeReleas
 
 // ------------------------------------------------------------------ ağ filtresi
 
+/// adblock 0.14'ten beri ayrıştırılamayan bir kaynak adresi (`about:blank`,
+/// `data:` ...) hatadır; önceden kaynaksız istek sayılıyordu. Hata "engelleme
+/// yok" demek olurdu, bu yüzden istek kaynaksız olarak yeniden kurulur.
+fn request(url: &str, source: &str, rtype: &str, method: &str) -> Option<Request> {
+    match Request::new(url, source, rtype, method) {
+        Err(RequestError::SourceHostnameParseError) => Request::new(url, "", rtype, method).ok(),
+        r => r.ok(),
+    }
+}
+
+/// Ağ isteğini motora sorar; adres ayrıştırılamıyorsa `None`.
+///
+/// adblock 0.14 `popup` türünü tanıyor ve onu yalnızca `$popup` / `$all`
+/// kurallarıyla eşleştiriyor. Öncesinde tür tanınmıyor, `other` sayılıyordu:
+/// açılır pencereleri düz `||reklam.com^` kuralları engelliyordu. O koruma
+/// kaybolmasın diye `$popup` kuralları (istisnalar dahil) karar vermezse
+/// istek bir de `other` olarak sorulur.
+fn check(engine: &Engine, url: &str, source: &str, rtype: &str, method: &str) -> Option<BlockerResult> {
+    let req = request(url, source, rtype, method)?;
+    if rtype != "popup" {
+        return Some(engine.check_network_request(&req));
+    }
+    let res = engine.check_network_request_subset(&req, false, true);
+    if res.filter.is_some() || res.exception.is_some() {
+        return Some(res);
+    }
+    Some(engine.check_network_request(&request(url, source, "other", method)?))
+}
+
 /// `WebViewClient.shouldInterceptRequest` içinden çağrılır; sıcak yoldur.
 #[no_mangle]
 pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeMatch(
@@ -725,11 +755,9 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeMatch(
         // kuralları (engelleme de istisna da) hiç eşleşmez.
         let method = jstr(&mut env, &method).to_ascii_lowercase();
 
-        let req = match Request::new(&url, &source, &rtype, &method) {
-            Ok(r) => r,
-            Err(_) => return 0,
+        let Some(res) = check(&h.engine, &url, &source, &rtype, &method) else {
+            return 0;
         };
-        let res = h.engine.check_network_request(&req);
 
         let mut flags = 0;
         // 0.13: `matched` alanı kalktı; eşleşen engelleme kuralı `filter`da.
@@ -946,6 +974,38 @@ example.org##+js(set-constant, foo, true)
         r.filter.is_some() && r.exception.is_none()
     }
 
+    fn blocks(e: &Engine, url: &str, source: &str, rtype: &str) -> bool {
+        check(e, url, source, rtype, "get").is_some_and(|r| r.should_block())
+    }
+
+    #[test]
+    fn popups_use_popup_rules_and_keep_plain_host_rules() {
+        let mut set = FilterSet::new(false);
+        set.add_filter_list(
+            "||ads.example^\n||pop.example^$popup\n||both.example^\n@@||both.example^$popup\n||img.example^$image\n".to_string(),
+            ParseOptions::default(),
+        );
+        let e = Engine::new_with_filter_set(set);
+        let page = "https://page.test/";
+        assert!(blocks(&e, "https://ads.example/x", page, "popup"));
+        assert!(blocks(&e, "https://pop.example/x", page, "popup"));
+        assert!(!blocks(&e, "https://pop.example/x", page, "script"));
+        assert!(!blocks(&e, "https://both.example/x", page, "popup"));
+        assert!(blocks(&e, "https://both.example/x", page, "script"));
+        assert!(!blocks(&e, "https://img.example/x", page, "popup"));
+        assert!(!blocks(&e, "https://clean.test/x", page, "popup"));
+    }
+
+    #[test]
+    fn unparsable_source_still_blocks() {
+        let e = engine();
+        for source in ["", "about:blank", "data:text/html,x", "bozuk"] {
+            assert!(blocks(&e, "https://ads.example.com/x.js", source, "script"), "{source:?}");
+            assert!(!blocks(&e, "https://clean.test/x.js", source, "script"), "{source:?}");
+        }
+        assert!(check(&e, "bozuk", "https://page.test/", "script", "get").is_none());
+    }
+
     #[test]
     fn xxh32_known_vectors() {
         assert_eq!(cache::xxh32(b"", 0), 0x02CC_5D05);
@@ -1038,9 +1098,9 @@ example.org##+js(set-constant, foo, true)
         for verify in [true, false] {
             assert_eq!(cache::load(&out, verify).err(), Some(cache::CacheError::BadHeader));
         }
-        // Orbit başlığı güncel ama içindeki DAT eski biçimde (9): adblock reddeder.
+        // Orbit başlığı güncel ama içindeki DAT eski biçimde (0.13.11: 10): adblock reddeder.
         let mut old_dat = dat.clone();
-        old_dat[4] = 9;
+        old_dat[4] = 10;
         let mut file = cache::header(&old_dat).to_vec();
         file.extend(&old_dat);
         std::fs::write(&out, &file).unwrap();
