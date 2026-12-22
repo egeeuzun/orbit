@@ -339,7 +339,11 @@ class MainActivity : AppCompatActivity(),
             adblock = adblock,
             clientCallbacks = this,
             chromeHost = this,
-            onDownload = ::startDownload
+            onDownload = { url, ua, disposition, mime, size, source ->
+                if (prefs.openPdf && DownloadHelper.isViewablePdf(url, disposition, mime)) {
+                    viewPdf(url, ua, disposition, mime, source)
+                } else startDownload(url, ua, disposition, mime, size, source)
+            }
         )
         // Kapanan sekmenin bekleyen yeniden yükleme/kaydırma işleri iptal edilir.
         tabs.onTabClosed = { tab ->
@@ -376,6 +380,7 @@ class MainActivity : AppCompatActivity(),
                 tabs.newTab(prefs.homePage)
             }
         }
+        com.orbit.browser.pdf.PdfFetch.purge(this, tabs.tabs.mapNotNull { it.pdf?.file })
         refreshChrome()
         warmUpWebView()
         MediaPlaybackTracker.setListener(mediaStateListener)
@@ -413,7 +418,7 @@ class MainActivity : AppCompatActivity(),
             hideKeyboard()
             hideSuggestions()
             // Aynı dosya zaten bir sekmede açıksa o sekmeye geçilir.
-            val open = tabs.tabs.firstOrNull { it.pdf?.uri == pdf.uri }
+            val open = tabs.tabs.firstOrNull { it.pdf?.uri(this) == pdf.uri(this) }
             if (open != null) tabs.select(open)
             else tabs.newPdfTab(pdf, incognito = false, parent = tabs.current)
             refreshChromeNow()
@@ -622,6 +627,8 @@ class MainActivity : AppCompatActivity(),
         appSheet?.dismiss()
         stopWaitingPdf()
         pdfPane?.release()
+        // Yeniden kurulan etkinlik inmiş kopyaları kullanır; çıkışta silinirler.
+        tabs.tabs.forEach { if (isFinishing) it.pdf?.discard() else it.pdf?.cancelFetch() }
         binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
@@ -824,9 +831,10 @@ class MainActivity : AppCompatActivity(),
         }
 
         binding.reloadButton.setOnClickListener {
-            if (tabs.current?.pdf != null) {
-                // Dosya cihazda: ağdan yeniden indirilmez, baştan açılır.
+            tabs.current?.pdf?.let { pdf ->
+                // İndirilmiş dosya cihazdan baştan açılır, sitedeki yeniden alınır.
                 dropPdfPane()
+                if (pdf.temporary) pdf.discard()
                 refreshChromeNow()
                 return@setOnClickListener
             }
@@ -1419,7 +1427,17 @@ class MainActivity : AppCompatActivity(),
         val shown = pdfPane
         if (shown?.page !== page) dropPdfPane()
         if (page == null) return
-        val pane = pdfPane ?: com.orbit.browser.pdf.PdfPane(this, page).also {
+        // Oturumdan geri gelen PDF'in kopyası silinmişse yeniden alınır.
+        if (page.temporary && page.request == null) {
+            val web = tab.webView as? OrbitWebView
+            page.request = com.orbit.browser.pdf.PdfFetch.Request(
+                web?.settings?.userAgentString
+                    ?: runCatching { android.webkit.WebSettings.getDefaultUserAgent(this) }.getOrNull(),
+                web?.cookies ?: if (tab.incognito) null else CookieManager.getInstance(),
+                web?.committedUrl
+            )
+        }
+        val pane = pdfPane ?: com.orbit.browser.pdf.PdfPane(this, page) { downloadPdf(page) }.also {
             pdfPane = it
             binding.webContainer.addView(
                 it, android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -1580,7 +1598,7 @@ class MainActivity : AppCompatActivity(),
             MenuSheet.Item(ID_PDF_OTHER, R.drawable.ic_open_app, getString(R.string.pdf_open_other)),
             MenuSheet.Item(
                 ID_PRINT, R.drawable.ic_print, getString(R.string.print_page),
-                enabled = hasPage && web != null
+                enabled = hasPage && web != null || pdf != null
             ),
             MenuSheet.Item(
                 ID_VIEW_SOURCE, R.drawable.ic_code, getString(R.string.view_source),
@@ -1632,7 +1650,7 @@ class MainActivity : AppCompatActivity(),
                 }
                 ID_SHARE -> if (pdf != null) pdfPane?.share() else shareUrl(url, tab?.title)
                 ID_PDF_OTHER -> pdfPane?.openElsewhere()
-                ID_PRINT -> web?.let { printPage(it, tab?.title, url) }
+                ID_PRINT -> if (pdf != null) pdfPane?.print() else web?.let { printPage(it, tab?.title, url) }
                 ID_VIEW_SOURCE -> startActivity(
                     Intent(this, SourceActivity::class.java)
                         .putExtra(SourceActivity.EXTRA_URL, url)
@@ -3085,6 +3103,51 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    /** PDF indirilmez, sekmede gösterilir; kullanıcı isterse oradan indirir. */
+    private fun viewPdf(
+        url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, source: OrbitWebView
+    ) {
+        val tab = tabs.tabs.firstOrNull { it.webView === source } ?: return
+        val request = com.orbit.browser.pdf.PdfFetch.Request(
+            userAgent, source.cookies, source.committedUrl ?: committedUrl(tab.parent)
+        )
+        val name = DownloadHelper.fileName(url, contentDisposition, mimeType)
+        // WebView kendi geri çağrısındayken başka belge yüklemesin.
+        binding.webContainer.post {
+            if (isFinishing) return@post
+            tabs.showPdf(tab) { owns -> com.orbit.browser.pdf.PdfPage.fromWeb(url, name, owns, request) }
+            if (tab === tabs.current) isLoading = false
+            refreshChromeNow()
+        }
+    }
+
+    private var savingPdf = false
+
+    /** Görüntüleyicideki indirme düğmesi. */
+    private fun downloadPdf(page: com.orbit.browser.pdf.PdfPage) {
+        val file = page.file
+        if (savingPdf || page.saved || file == null) return
+        if (!com.orbit.browser.download.DownloadTarget.canWrite(this)) {
+            if (android.os.Build.VERSION.SDK_INT !in 23..28 ||
+                android.os.Environment.getExternalStorageState() != android.os.Environment.MEDIA_MOUNTED
+            ) return toast(getString(R.string.download_failed))
+            pendingDownload = {
+                if (com.orbit.browser.download.DownloadTarget.canWrite(this)) downloadPdf(page)
+                else toast(getString(R.string.download_failed))
+            }
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        savingPdf = true
+        com.orbit.browser.download.Downloads.savePdf(applicationContext, file, page.name, page.url) { ok ->
+            savingPdf = false
+            if (ok) page.saved = true
+            if (isDestroyed) return@savePdf
+            pdfPane?.updateButtons()
+            toast(getString(if (ok) R.string.pdf_saved else R.string.download_failed))
+        }
+    }
+
     private var pdfListener: (() -> Unit)? = null
 
     /**
@@ -3233,7 +3296,7 @@ class MainActivity : AppCompatActivity(),
         const val ID_PDF_OTHER = 20
         private val WEB_ONLY_ITEMS = setOf(
             ID_SHIELD, ID_BOOKMARK, ID_ZOOM, ID_FIND, ID_TRANSLATE, ID_ADD_HOME,
-            ID_DESKTOP, ID_PRINT, ID_VIEW_SOURCE, ID_DEVTOOLS
+            ID_DESKTOP, ID_VIEW_SOURCE, ID_DEVTOOLS
         )
 
         // Bağlantı menüsü; IMAGE_* bağlantı işlemlerinden büyük olmalı.

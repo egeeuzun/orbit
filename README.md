@@ -190,6 +190,7 @@ published and installs it as an update over your current one.
 - The built-in download manager uses several connections per download and can pause and
   resume. It can be turned off to use the system download manager instead.
 - APK links served without a `Content-Disposition` header are handled.
+- PDF links open in the tab without being downloaded; the toolbar can print or download them.
 - Print the current page or save it as a PDF from the menu.
 
 ## Memory and performance

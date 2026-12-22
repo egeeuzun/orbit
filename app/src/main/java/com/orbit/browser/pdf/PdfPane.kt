@@ -6,10 +6,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.print.PrintManager
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -17,6 +20,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -31,16 +35,22 @@ import kotlin.concurrent.thread
 
 /**
  * Sekmenin içinde bir PDF (bkz. [PdfRenderService]). Her gösterimde yenisi
- * kurulur; [release] ile çizim süreci de kapanır.
+ * kurulur; [release] ile çizim süreci de kapanır. Üstte masaüstü
+ * tarayıcılardaki gibi sayfa numarası, yakınlaştırma, yazdırma ve indirme düğmeleri durur.
  */
 @SuppressLint("ViewConstructor")
-class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
+class PdfPane(context: Context, val page: PdfPage, private val onDownload: () -> Unit) : LinearLayout(context) {
 
     private val pdf: PdfView
     private val progress: View
     private val pageLabel: TextView
     private val message: LinearLayout
     private val messageText: TextView
+    private val messageButton: Button
+    private val downloadButton: View
+    private val printButton: View
+    private var service: IBinder? = null
+    private var opening = false
 
     private var bound = false
     private var opened = false
@@ -51,7 +61,9 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            if (service != null && !released) open(service)
+            if (service == null || released) return
+            this@PdfPane.service = service
+            open()
         }
 
         // Android süreci yeniden kurar ve onServiceConnected yine çağrılır.
@@ -66,9 +78,22 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
+        orientation = VERTICAL
         // Alttaki web sayfası görünmesin ve dokunma almasın.
         setBackgroundColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceVariant, 0))
         isClickable = true
+
+        val ripple = android.util.TypedValue().also {
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
+        }.resourceId
+        fun button(icon: Int, label: Int, action: () -> Unit) = ImageButton(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(onSurface)
+            setBackgroundResource(ripple)
+            contentDescription = context.getString(label)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { action() }
+        }
 
         pdf = PdfView(context).apply {
             isFocusable = true
@@ -78,14 +103,11 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
         }
         progress = ProgressBar(context)
         pageLabel = TextView(context).apply {
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 13f
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(0xB0202124.toInt())
-            }
-            visibility = View.GONE
+            setTextColor(onSurface)
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            setBackgroundResource(ripple)
             setOnClickListener { askPage() }
         }
         messageText = TextView(context).apply {
@@ -100,29 +122,75 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
             setBackgroundColor(surface)
             visibility = View.GONE
             addView(messageText)
-            addView(com.google.android.material.button.MaterialButton(context).apply {
-                setText(R.string.pdf_open_other)
-                setOnClickListener { openElsewhere() }
-            } as Button, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(16) })
+            messageButton = com.google.android.material.button.MaterialButton(context)
+            addView(messageButton, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(16) })
         }
-        addView(pdf, LayoutParams(match, match))
-        addView(pageLabel, LayoutParams(wrap, wrap, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            .apply { bottomMargin = dp(16) })
-        addView(progress, LayoutParams(wrap, wrap, Gravity.CENTER))
-        addView(message, LayoutParams(match, match))
+        downloadButton = button(R.drawable.ic_download, R.string.pdf_download) { onDownload() }
+        printButton = button(R.drawable.ic_print, R.string.pdf_print) { print() }
+        addView(LinearLayout(context).apply {
+            setBackgroundColor(surface)
+            addView(pageLabel, LayoutParams(wrap, match))
+            addView(View(context), LayoutParams(0, 0, 1f))
+            addView(button(R.drawable.ic_remove, R.string.zoom_out) { pdf.zoomBy(1 / ZOOM_STEP) }, LayoutParams(dp(48), match))
+            addView(button(R.drawable.ic_add, R.string.zoom_in) { pdf.zoomBy(ZOOM_STEP) }, LayoutParams(dp(48), match))
+            addView(printButton, LayoutParams(dp(48), match))
+            addView(downloadButton, LayoutParams(dp(48), match))
+        }, LayoutParams(match, dp(48)))
+        addView(FrameLayout(context).apply {
+            addView(pdf, FrameLayout.LayoutParams(match, match))
+            addView(progress, FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER))
+            addView(message, FrameLayout.LayoutParams(match, match))
+        }, LayoutParams(match, 0, 1f))
+        updateButtons()
 
         bound = context.bindService(Intent(context, PdfRenderService::class.java), connection, Context.BIND_AUTO_CREATE)
-        if (!bound) fail(R.string.pdf_failed)
+        if (!bound) fail(R.string.pdf_failed) else if (page.uri(context) == null) fetch()
     }
 
-    private fun open(service: IBinder) {
+    /** PDF siteden alınır; sekme değişip geri gelindiyse süren işe bağlanılır. */
+    private fun fetch() {
+        val request = page.request
+        if (request == null || page.url.isEmpty()) return fail(R.string.pdf_failed)
+        val running = page.fetch
+        val fetch = running ?: PdfFetch(context, page, request).also { page.fetch = it }
+        fetch.onProgress = { percent ->
+            pageLabel.text = if (percent < 0) "" else context.getString(R.string.zoom_percent, percent)
+        }
+        fetch.onEnded = { ok ->
+            pageLabel.text = ""
+            updateButtons()
+            if (ok) open() else fail(R.string.pdf_load_failed, R.string.reload) {
+                message.visibility = View.GONE
+                progress.visibility = View.VISIBLE
+                fetch()
+            }
+        }
+        if (running == null) fetch.start()
+    }
+
+    /** İndirme ve yazdırma dosya inince açılır; zaten İndirilenler'deyse düğme gösterilmez. */
+    fun updateButtons() {
+        downloadButton.visibility = if (page.saved) View.GONE else View.VISIBLE
+        val ready = !page.temporary || page.file != null
+        for (button in arrayOf(downloadButton, printButton)) {
+            button.isEnabled = ready
+            button.alpha = if (ready) 1f else 0.38f
+        }
+    }
+
+    /** Hem dosya hem çizim süreci hazır olunca açar; hangisi önce gelirse gelsin. */
+    private fun open() {
+        val service = service ?: return
+        val uri = page.uri(context) ?: return
+        if (opening || opened) return
+        opening = true
         val app = context.applicationContext
         thread(name = "pdf-open") {
             var password = false
             var doc: PdfDocument? = null
             try {
-                doc = app.contentResolver.openFileDescriptor(page.uri, "r")?.use { PdfDocument.open(service, it) }
-                    ?: openCopy(app, service)
+                doc = app.contentResolver.openFileDescriptor(uri, "r")?.use { PdfDocument.open(service, it) }
+                    ?: openCopy(app, uri, service)
             } catch (_: PdfDocument.PasswordException) {
                 password = true
             } catch (_: Exception) {
@@ -130,6 +198,7 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
             }
             Handler(Looper.getMainLooper()).post {
                 val d = doc
+                opening = false
                 if (released) {
                     if (d != null) thread { d.close() }
                     return@post
@@ -152,10 +221,10 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
      * Bazı aygıtlarda yetkisiz süreç ortak depolamadaki dosyayı okuyamaz ya da
      * kaynak konumlu okumaya izin vermez: önbellekteki kopyadan denenir.
      */
-    private fun openCopy(app: Context, service: IBinder): PdfDocument? {
+    private fun openCopy(app: Context, uri: Uri, service: IBinder): PdfDocument? {
         val copy = File.createTempFile("pdf", null, app.cacheDir)
         try {
-            app.contentResolver.openFileDescriptor(page.uri, "r")?.use { pfd ->
+            app.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 FileInputStream(pfd.fileDescriptor).use { input ->
                     FileOutputStream(copy).use { input.copyTo(it) }
                 }
@@ -170,6 +239,7 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
 
     /** Bir kez yeniden denenir (bellek için öldürülmüş olabilir); yinelenirse dosya çizilemiyordur. */
     private fun onRendererDied() {
+        service = null
         if (released || !opened) return
         savePosition()
         opened = false
@@ -185,15 +255,17 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
 
     private fun showPage(page: Int, count: Int) {
         pageCount = count
-        pageLabel.visibility = View.VISIBLE
         pageLabel.text = context.getString(R.string.pdf_page, page + 1, count)
         pdf.contentDescription = pageLabel.text
     }
 
-    private fun fail(text: Int) {
+    private fun fail(text: Int, button: Int = R.string.pdf_open_other, action: () -> Unit = ::openElsewhere) {
         progress.visibility = View.GONE
-        pageLabel.visibility = View.GONE
+        pageLabel.text = ""
+        pageCount = 0
         messageText.setText(text)
+        messageButton.setText(button)
+        messageButton.setOnClickListener { action() }
         message.visibility = View.VISIBLE
     }
 
@@ -218,13 +290,31 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
         input.requestFocus()
     }
 
-    fun share() = context.startActivity(Intent.createChooser(
-        Intent(Intent.ACTION_SEND).setType(PdfPage.MIME).putExtra(Intent.EXTRA_STREAM, page.uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), context.getString(R.string.share)))
+    /** Başka uygulamaya verilecek adres; PDF henüz inmediyse null. */
+    private fun shareUri(): Uri? = page.uri(context)?.also { page.shared = true }
+
+    fun share() {
+        val uri = shareUri() ?: return
+        context.startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType(PdfPage.MIME).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), context.getString(R.string.share)))
+    }
+
+    /** Sistem yazdırma penceresi; dosya olduğu gibi verilir. */
+    fun print() {
+        val uri = page.uri(context) ?: return
+        val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        try {
+            manager!!.print(page.name, PdfPrintAdapter(context.applicationContext, uri, page.name), null)
+        } catch (_: Exception) {
+            Toast.makeText(context, R.string.print_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     fun openElsewhere() {
+        val uri = shareUri() ?: return
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(page.uri, PdfPage.MIME)
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, PdfPage.MIME)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, R.string.download_no_app, Toast.LENGTH_SHORT).show()
@@ -246,6 +336,8 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
         if (released) return
         savePosition()
         released = true
+        // Alma sürer; sekmeye dönülünce yeni görünüm ona bağlanır.
+        page.fetch?.let { it.onProgress = null; it.onEnded = null }
         pdf.release()
         unbind()
     }
@@ -254,5 +346,9 @@ class PdfPane(context: Context, val page: PdfPage) : FrameLayout(context) {
         if (!bound) return
         bound = false
         context.unbindService(connection)
+    }
+
+    private companion object {
+        const val ZOOM_STEP = 1.25f
     }
 }

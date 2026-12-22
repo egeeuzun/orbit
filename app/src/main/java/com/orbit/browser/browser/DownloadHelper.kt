@@ -38,14 +38,7 @@ object DownloadHelper {
         lastUrl = url
         lastTs = now
 
-        val guess = URLUtil.guessFileName(url, contentDisposition, mimeType)
-        // guessFileName без content-disposition роняет имена с точками
-        // (AuroraStore-4.8.4.apk -> AuroraStore-4.bin): вернём нормальное
-        // имя из пути, если сервер не прислал заголовок.
-        val name = if (guess.endsWith(".bin", ignoreCase = true)) {
-            val seg = url.substringBefore('?').substringAfterLast('/')
-            if (seg.contains('.') && !seg.contains("://") && seg.length > 4) seg else guess
-        } else guess
+        val name = fileName(url, contentDisposition, mimeType)
         val cookie = try {
             cookies?.getCookie(url)?.takeIf { it.isNotEmpty() }
         } catch (_: Throwable) {
@@ -88,11 +81,34 @@ object DownloadHelper {
         return null
     }
 
+    fun fileName(url: String, contentDisposition: String?, mimeType: String?): String {
+        val guess = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        // guessFileName без content-disposition роняет имена с точками
+        // (AuroraStore-4.8.4.apk -> AuroraStore-4.bin): вернём нормальное
+        // имя из пути, если сервер не прислал заголовок.
+        if (!guess.endsWith(".bin", ignoreCase = true)) return guess
+        val seg = url.substringBefore('?').substringAfterLast('/')
+        return if (seg.contains('.') && !seg.contains("://") && seg.length > 4) seg else guess
+    }
+
+    /**
+     * Tarayıcılardaki gibi sekmede gösterilecek PDF mi. Sitenin "indir" dediği
+     * (`Content-Disposition: attachment`) dosya indirilir.
+     */
+    fun isViewablePdf(url: String, contentDisposition: String?, mimeType: String?): Boolean {
+        if (!com.orbit.browser.util.UrlUtils.isHttp(url)) return false
+        if (contentDisposition?.trim()?.startsWith("attachment", ignoreCase = true) == true) return false
+        val type = mimeType?.substringBefore(';')?.trim().orEmpty().lowercase()
+        if (type == com.orbit.browser.pdf.PdfPage.MIME) return true
+        return (type.isEmpty() || type.endsWith("octet-stream")) &&
+            fileName(url, contentDisposition, mimeType).endsWith(".pdf", ignoreCase = true)
+    }
+
     /**
      * Tarayıcıların varsayılanı (strict-origin-when-cross-origin): aynı
      * kökende tam adres, başka kökende yalnız köken, https'ten http'ye hiç.
      */
-    private fun refererFor(page: String?, target: String): String? {
+    fun refererFor(page: String?, target: String): String? {
         if (page.isNullOrEmpty()) return null
         val from = Uri.parse(page)
         val to = Uri.parse(target)
