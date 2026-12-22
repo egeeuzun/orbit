@@ -550,4 +550,25 @@
     <string name="my_rules_help_text">||ads.example.com^\nBlocks an address and its subdomains.\n\n||example.com^$third-party\nBlocks an address only when another site loads it.\n\n@@||cdn.example.com^\nNever blocks this address.\n\nexample.com##.banner\nHides elements with the class “banner” on example.com.\n\nexample.com#@#.banner\nStops hiding those elements on example.com.\n\n! note\nA comment; it does nothing.\n\nAt the Standard blocking level, requests a site makes to its own address are not blocked. Choose Strict for rules like that.</string>
     <string name="my_rules_unsaved">Apply your changes?</string>
     <string name="my_rules_discard">Discard</string>
+    <string name="pref_accent">Accent color</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_fuchsia">Fuchsia</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_sky">Sky</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_emerald">Emerald</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_lime">Lime</string>
+    <string name="accent_yellow">Yellow</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_brown">Brown</string>
+    <string name="accent_slate">Slate</string>
+    <string name="accent_mono">Black &amp; white</string>
 </resources>

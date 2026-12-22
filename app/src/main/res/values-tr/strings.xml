@@ -543,4 +543,25 @@
     <string name="my_rules_help_text">||reklam.example.com^\nBir adresi ve alt alan adlarını engeller.\n\n||example.com^$third-party\nAdresi yalnızca başka bir site yüklediğinde engeller.\n\n@@||cdn.example.com^\nBu adresi hiçbir zaman engellemez.\n\nexample.com##.banner\nexample.com\'da “banner” sınıflı öğeleri gizler.\n\nexample.com#@#.banner\nBu öğelerin example.com\'da gizlenmesini durdurur.\n\n! not\nAçıklama satırı; bir etkisi yoktur.\n\nStandart engelleme düzeyinde bir sitenin kendi adresine yaptığı istekler engellenmez. Böyle kurallar için Sıkı düzeyi seçin.</string>
     <string name="my_rules_unsaved">Değişiklikler uygulansın mı?</string>
     <string name="my_rules_discard">Uygulamadan çık</string>
+    <string name="pref_accent">Vurgu rengi</string>
+    <string name="accent_blue">Mavi</string>
+    <string name="accent_red">Kırmızı</string>
+    <string name="accent_rose">Gül</string>
+    <string name="accent_pink">Pembe</string>
+    <string name="accent_fuchsia">Fuşya</string>
+    <string name="accent_purple">Mor</string>
+    <string name="accent_violet">Menekşe</string>
+    <string name="accent_indigo">Çivit</string>
+    <string name="accent_sky">Gök mavisi</string>
+    <string name="accent_cyan">Camgöbeği</string>
+    <string name="accent_teal">Petrol</string>
+    <string name="accent_emerald">Zümrüt</string>
+    <string name="accent_green">Yeşil</string>
+    <string name="accent_lime">Fıstık yeşili</string>
+    <string name="accent_yellow">Sarı</string>
+    <string name="accent_amber">Kehribar</string>
+    <string name="accent_orange">Turuncu</string>
+    <string name="accent_brown">Kahverengi</string>
+    <string name="accent_slate">Arduvaz</string>
+    <string name="accent_mono">Siyah beyaz</string>
 </resources>

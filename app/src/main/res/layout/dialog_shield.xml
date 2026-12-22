@@ -38,7 +38,7 @@
                 android:layout_height="26dp"
                 android:layout_gravity="center"
                 app:srcCompat="@drawable/ic_shield"
-                app:tint="#2563EB" />
+                app:tint="?attr/colorPrimary" />
 
             <!-- Site icon (favicon); when shown, the shield moves to a corner badge. -->
             <ImageView

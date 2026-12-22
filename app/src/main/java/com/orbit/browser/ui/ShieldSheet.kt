@@ -46,7 +46,9 @@ class ShieldSheet(
                 binding.shieldStatusBadge.setTextColor(Color.parseColor("#16A34A")) // Green
                 binding.shieldToggleSub.setText(R.string.shield_toggle_sub_active)
                 binding.shieldIcon.setImageResource(R.drawable.ic_shield)
-                binding.shieldIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2563EB")) // Blue
+                binding.shieldIcon.imageTintList = ColorStateList.valueOf(
+                    com.google.android.material.color.MaterialColors.getColor(
+                        binding.root, androidx.appcompat.R.attr.colorPrimary))
             } else {
                 binding.shieldStatusBadge.setText(R.string.shield_protection_disabled)
                 binding.shieldStatusBadge.setTextColor(Color.parseColor("#EA580C")) // Orange

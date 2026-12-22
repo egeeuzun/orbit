@@ -7,10 +7,18 @@
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.Orbit" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/orbit_primary</item>
+        <!-- Vurgu rengi: `Accent` seçilen rengi yalnızca bunların üzerine
+             yazar. Pencere ve alt sayfa temaları bunları tanımlamaz ki
+             etkinliğin seçimi onlara da geçsin. -->
+        <item name="orbitAccent">@color/orbit_primary</item>
+        <item name="orbitAccentContainer">@color/settings_nav_selected</item>
+        <item name="orbitOnAccentContainer">@color/settings_nav_on_selected</item>
+        <item name="orbitAccentTint">@color/orbit_primary_container</item>
+        <item name="orbitOnAccentTint">@color/orbit_on_primary_container</item>
+        <item name="colorPrimary">?attr/orbitAccent</item>
         <item name="colorOnPrimary">@color/orbit_on_primary</item>
-        <item name="colorPrimaryContainer">@color/orbit_primary_container</item>
-        <item name="colorOnPrimaryContainer">@color/orbit_on_primary_container</item>
+        <item name="colorPrimaryContainer">?attr/orbitAccentTint</item>
+        <item name="colorOnPrimaryContainer">?attr/orbitOnAccentTint</item>
         <item name="colorSurface">@color/orbit_surface</item>
         <item name="colorSurfaceContainer">@color/orbit_surface_container</item>
         <item name="colorSurfaceContainerHigh">@color/orbit_surface_container_high</item>
@@ -43,9 +51,9 @@
         <item name="alertDialogTheme">@style/ThemeOverlay.Material3.Dialog.Alert</item>
         <item name="popupMenuBackground">@drawable/bg_popup_list</item>
         <!-- Stok değer (mor/gri) metin imlecinde ve alan çizgisinde görünüyordu. -->
-        <item name="colorSecondaryContainer">@color/settings_nav_selected</item>
-        <item name="colorOnSecondaryContainer">@color/settings_nav_on_selected</item>
-        <item name="colorControlActivated">@color/orbit_primary</item>
+        <item name="colorSecondaryContainer">?attr/orbitAccentContainer</item>
+        <item name="colorOnSecondaryContainer">?attr/orbitOnAccentContainer</item>
+        <item name="colorControlActivated">?attr/orbitAccent</item>
         <item name="colorBackgroundFloating">@color/orbit_surface_container_low</item>
         <item name="android:colorBackgroundFloating">@color/orbit_surface_container_low</item>
     </style>
@@ -69,13 +77,13 @@
         değil stok M3 rengine (#1D1B20) boyanıyordu.
     -->
     <style name="BottomSheetDialogTheme" parent="Theme.Material3.DayNight.BottomSheetDialog">
-        <item name="colorPrimary">@color/orbit_primary</item>
+        <item name="colorPrimary">?attr/orbitAccent</item>
         <item name="colorOnPrimary">@color/orbit_on_primary</item>
-        <item name="colorPrimaryContainer">@color/orbit_primary_container</item>
-        <item name="colorOnPrimaryContainer">@color/orbit_on_primary_container</item>
-        <item name="colorSecondaryContainer">@color/settings_nav_selected</item>
-        <item name="colorOnSecondaryContainer">@color/settings_nav_on_selected</item>
-        <item name="colorControlActivated">@color/orbit_primary</item>
+        <item name="colorPrimaryContainer">?attr/orbitAccentTint</item>
+        <item name="colorOnPrimaryContainer">?attr/orbitOnAccentTint</item>
+        <item name="colorSecondaryContainer">?attr/orbitAccentContainer</item>
+        <item name="colorOnSecondaryContainer">?attr/orbitOnAccentContainer</item>
+        <item name="colorControlActivated">?attr/orbitAccent</item>
         <item name="colorSurface">@color/orbit_surface</item>
         <item name="colorSurfaceContainer">@color/orbit_surface_container</item>
         <item name="colorSurfaceContainerHigh">@color/orbit_surface_container_high</item>
@@ -159,7 +167,7 @@
 
     <style name="OrbitDialogButton.Primary">
         <item name="android:textColor">@color/orbit_on_primary</item>
-        <item name="backgroundTint">@color/orbit_primary</item>
+        <item name="backgroundTint">?attr/orbitAccent</item>
         <item name="rippleColor">#33FFFFFF</item>
         <item name="android:paddingLeft">20dp</item>
         <item name="android:paddingRight">20dp</item>

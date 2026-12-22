@@ -486,6 +486,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun appearanceRows(rows: MutableList<SettingsRow>) {
         rows.add(action(R.string.pref_theme, themeName()) { chooseTheme() })
+        rows.add(action(R.string.pref_accent, getString(Accent.of(prefs).title)) { chooseAccent() })
         rows.add(toggle(R.string.pref_force_dark, 0, prefs.forceDarkWeb) { prefs.forceDarkWeb = it })
         rows.add(action(R.string.pref_url_bar, urlBarPositionSummary()) { chooseUrlBarPosition() })
         // Çubuk yalnız tablet düzeninde var; telefonda ayarı da gösterilmez.
@@ -962,6 +963,67 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun chooseAccent() {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val current = Accent.of(prefs)
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), 0)
+        }
+        var dialog: androidx.appcompat.app.AlertDialog? = null
+        for (line in Accent.values().toList().chunked(ACCENT_COLUMNS)) {
+            val row = LinearLayout(this)
+            for (accent in line) row.addView(accentSwatch(accent, accent == current) {
+                dialog?.dismiss()
+                if (accent == current) return@accentSwatch
+                prefs.accent = accent.key
+                // MainActivity farkı onResume'da yakalar.
+                recreate()
+            }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            grid.addView(row)
+        }
+        dialog = OrbitDialog(this)
+            .setTitle(R.string.pref_accent)
+            .setView(android.widget.ScrollView(this).apply { addView(grid) })
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Renk dairesi; seçili olanın çevresinde halka, içinde onay işareti var. */
+    private fun accentSwatch(accent: Accent, selected: Boolean, onClick: () -> Unit): View {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val color = androidx.core.content.ContextCompat.getColor(this, accent.color)
+        fun oval(fill: Int) = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(fill)
+        }
+        val circle = android.widget.ImageView(this).apply {
+            val dot = oval(color)
+            background = if (!selected) dot else android.graphics.drawable.LayerDrawable(
+                arrayOf(oval(0).apply { setStroke(dp(2), color) }, dot)
+            ).apply { setLayerInset(1, dp(4), dp(4), dp(4), dp(4)) }
+            if (selected) {
+                setImageResource(R.drawable.ic_check)
+                imageTintList = android.content.res.ColorStateList.valueOf(
+                    androidx.core.content.ContextCompat.getColor(context, R.color.orbit_on_primary))
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+            }
+        }
+        return android.widget.FrameLayout(this).apply {
+            contentDescription = getString(accent.title)
+            isSelected = selected
+            val ripple = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            val size = dp(if (selected) 44 else 36)
+            addView(circle, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
+            setOnClickListener { onClick() }
+        }
+    }
+
     private fun chooseTheme() {
         val names = arrayOf(
             getString(R.string.theme_system),
@@ -1011,6 +1073,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_PAGE = "page"
+        const val ACCENT_COLUMNS = 5
         val NAV_FEATURES = listOf(Page.BLOCKING, Page.PRIVACY, Page.PERFORMANCE)
         const val STATE_MAIN_SCROLL = "mainScroll"
     }

@@ -339,6 +339,11 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_THEME, 0)
         set(v) = sp.edit { putInt(KEY_THEME, v) }
 
+    /** Vurgu renginin anahtarı ([com.orbit.browser.ui.Accent]). */
+    var accent: String
+        get() = sp.getString(KEY_ACCENT, null) ?: "blue"
+        set(v) = sp.edit { putString(KEY_ACCENT, v) }
+
     /** Sayfayı WebView'in karanlık moduyla zorla koyult. */
     var forceDarkWeb: Boolean
         get() = sp.getBoolean(KEY_FORCE_DARK, false)
@@ -662,6 +667,7 @@ class Prefs(context: Context) {
         private const val KEY_BLOCKED = "blocked_count"
         private const val KEY_ALLOWLIST = "allowlist"
         private const val KEY_THEME = "theme"
+        private const val KEY_ACCENT = "accent"
         private const val KEY_FORCE_DARK = "force_dark"
         private const val KEY_PAGE_ZOOM = "page_zoom"
         const val PAGE_ZOOM_DEFAULT = 100

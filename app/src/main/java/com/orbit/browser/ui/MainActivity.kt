@@ -208,6 +208,7 @@ class MainActivity : AppCompatActivity(),
     /** Setting görüntüsü hangi konumla açıldı — Ayarlar'dan değişirse `onResume`
      *  farkı yakalar ve activity yeniden yaratılır. */
     private var appliedUrlBarPosition: String = Prefs.URL_BAR_AUTO
+    private var appliedAccent = ""
 
     /** Uygulama şu an görünür mü — medya durumu değiştiğinde bekletici
      *  hizmetin başlatılıp başlatılmayacağı buna bakar. */
@@ -306,6 +307,7 @@ class MainActivity : AppCompatActivity(),
         val earlyPrefs = Prefs(this)
         val sw = resources.configuration.smallestScreenWidthDp
         appliedUrlBarPosition = earlyPrefs.urlBarPosition
+        appliedAccent = earlyPrefs.accent
         urlBarOnTop = earlyPrefs.effectiveUrlBarPosition(sw) == Prefs.URL_BAR_TOP
         val layoutRes = if (urlBarOnTop) R.layout.activity_main_top else R.layout.activity_main
         val rootView = layoutInflater.inflate(layoutRes, null)
@@ -473,6 +475,11 @@ class MainActivity : AppCompatActivity(),
         val wasEffective = if (urlBarOnTop) Prefs.URL_BAR_TOP else Prefs.URL_BAR_BOTTOM
         if (nowEffective != wasEffective) {
             appliedUrlBarPosition = prefs.urlBarPosition
+            recreate()
+            return
+        }
+        if (appliedAccent != prefs.accent) {
+            appliedAccent = prefs.accent
             recreate()
             return
         }

@@ -3,7 +3,7 @@
     <item android:state_focused="true">
         <shape>
             <solid android:color="@color/dialog_field" />
-            <stroke android:width="1.5dp" android:color="@color/orbit_primary" />
+            <stroke android:width="1.5dp" android:color="?attr/orbitAccent" />
             <corners android:radius="14dp" />
         </shape>
     </item>
