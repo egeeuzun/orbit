@@ -13,7 +13,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -88,7 +87,7 @@ class DownloadsActivity : AppCompatActivity() {
             getString(R.string.download_remove_from_list),
             getString(R.string.download_delete_file),
         )
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(item.fileName)
             .setItems(options) { _, which -> Downloads.remove(this, item.id, deleteFile = which == 1) }
             .setNegativeButton(R.string.cancel, null)

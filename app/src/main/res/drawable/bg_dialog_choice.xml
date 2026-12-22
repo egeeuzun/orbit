@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pencere listesi satırı: kenarlardan içeride, yuvarlak basma alanı. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item android:id="@android:id/mask" android:left="12dp" android:right="12dp">
+        <shape>
+            <solid android:color="#FFFFFF" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item android:left="12dp" android:right="12dp">
+        <selector>
+            <item android:state_checked="true">
+                <shape>
+                    <solid android:color="@color/settings_nav_selected" />
+                    <corners android:radius="14dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

@@ -41,6 +41,11 @@
              yapar; pencere zemini ise `colorBackgroundFloating`den geldiği
              için palete o da ayrıca bağlanır. -->
         <item name="alertDialogTheme">@style/ThemeOverlay.Material3.Dialog.Alert</item>
+        <item name="popupMenuBackground">@drawable/bg_popup_list</item>
+        <!-- Stok değer (mor/gri) metin imlecinde ve alan çizgisinde görünüyordu. -->
+        <item name="colorSecondaryContainer">@color/settings_nav_selected</item>
+        <item name="colorOnSecondaryContainer">@color/settings_nav_on_selected</item>
+        <item name="colorControlActivated">@color/orbit_primary</item>
         <item name="colorBackgroundFloating">@color/orbit_surface_container_low</item>
         <item name="android:colorBackgroundFloating">@color/orbit_surface_container_low</item>
     </style>
@@ -68,6 +73,9 @@
         <item name="colorOnPrimary">@color/orbit_on_primary</item>
         <item name="colorPrimaryContainer">@color/orbit_primary_container</item>
         <item name="colorOnPrimaryContainer">@color/orbit_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/settings_nav_selected</item>
+        <item name="colorOnSecondaryContainer">@color/settings_nav_on_selected</item>
+        <item name="colorControlActivated">@color/orbit_primary</item>
         <item name="colorSurface">@color/orbit_surface</item>
         <item name="colorSurfaceContainer">@color/orbit_surface_container</item>
         <item name="colorSurfaceContainerHigh">@color/orbit_surface_container_high</item>
@@ -94,5 +102,76 @@
     <style name="BottomSheetStyle" parent="Widget.Material3.BottomSheet.Modal">
         <item name="android:background">@drawable/bg_bottom_sheet</item>
         <item name="backgroundTint">@color/orbit_surface_container_low</item>
+    </style>
+
+    <!-- Onay, seçim ve giriş pencereleri ([OrbitDialog]). -->
+    <style name="ThemeOverlay.Orbit.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/OrbitDialogStyle</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+        <item name="android:windowAnimationStyle">@style/OrbitDialogAnimation</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/OrbitDialogTitle</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/OrbitDialogBody</item>
+        <item name="buttonBarPositiveButtonStyle">@style/OrbitDialogButton.Primary</item>
+        <item name="buttonBarNegativeButtonStyle">@style/OrbitDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/OrbitDialogButton.Neutral</item>
+    </style>
+
+    <style name="ThemeOverlay.Orbit.Dialog.Danger">
+        <item name="buttonBarPositiveButtonStyle">@style/OrbitDialogButton.Danger</item>
+    </style>
+
+    <style name="OrbitDialogStyle" parent="MaterialAlertDialog.Material3">
+        <item name="backgroundTint">@color/dialog_surface</item>
+        <item name="shapeAppearance">@style/OrbitDialogShape</item>
+        <item name="listItemLayout">@layout/dialog_item</item>
+        <item name="singleChoiceItemLayout">@layout/dialog_item_single</item>
+        <item name="multiChoiceItemLayout">@layout/dialog_item_multi</item>
+    </style>
+
+    <style name="OrbitDialogShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+
+    <style name="OrbitDialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">20sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/orbit_on_surface</item>
+    </style>
+
+    <style name="OrbitDialogBody" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/orbit_on_surface_variant</item>
+    </style>
+
+    <style name="OrbitDialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/orbit_on_surface_variant</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+    </style>
+
+    <style name="OrbitDialogButton.Neutral">
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:layout_marginLeft">0dp</item>
+    </style>
+
+    <style name="OrbitDialogButton.Primary">
+        <item name="android:textColor">@color/orbit_on_primary</item>
+        <item name="backgroundTint">@color/orbit_primary</item>
+        <item name="rippleColor">#33FFFFFF</item>
+        <item name="android:paddingLeft">20dp</item>
+        <item name="android:paddingRight">20dp</item>
+    </style>
+
+    <style name="OrbitDialogButton.Danger" parent="OrbitDialogButton.Primary">
+        <item name="android:textColor">@color/orbit_on_danger</item>
+        <item name="backgroundTint">@color/orbit_danger</item>
+    </style>
+
+    <style name="OrbitDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/dialog_out</item>
     </style>
 </resources>

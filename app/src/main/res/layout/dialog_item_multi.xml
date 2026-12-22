@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@android:id/text1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_item"
+    android:gravity="center_vertical"
+    android:minHeight="52dp"
+    android:paddingStart="24dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="8dp"
+    android:textAlignment="viewStart"
+    android:textColor="@color/orbit_on_surface"
+    android:textSize="16sp"
+    android:drawablePadding="16dp"
+    app:drawableEndCompat="@drawable/ic_dialog_check" />

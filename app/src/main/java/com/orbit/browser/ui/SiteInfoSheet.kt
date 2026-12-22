@@ -63,6 +63,7 @@ class SiteInfoSheet(
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(20), dp(24), dp(16))
+            addSheetHandle()
         }
         val onSurface = MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurface)
         val onVariant = MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -317,7 +318,7 @@ class SiteInfoSheet(
             setText(R.string.site_data_clear)
             setOnClickListener {
                 // Chrome gibi onay: girişler ve site ayarları silinir, geri alınamaz.
-                androidx.appcompat.app.AlertDialog.Builder(context)
+                OrbitDialog(context, danger = true)
                     .setTitle(context.getString(R.string.site_data_clear_title, com.orbit.browser.util.UrlUtils.site(host)))
                     .setMessage(R.string.site_data_clear_message)
                     .setPositiveButton(R.string.site_data_clear) { _, _ ->

@@ -148,7 +148,7 @@ class MyRulesActivity : AppCompatActivity() {
                 runCatching { exportPicker.launch("orbit-my-rules-$date.txt") }
                     .onFailure { toast(R.string.my_rules_export_failed) }
             }
-            R.id.myRulesHelp -> AlertDialog.Builder(this)
+            R.id.myRulesHelp -> OrbitDialog(this)
                 .setTitle(R.string.my_rules_help)
                 .setMessage(R.string.my_rules_help_text)
                 .setPositiveButton(R.string.ok, null)
@@ -190,7 +190,7 @@ class MyRulesActivity : AppCompatActivity() {
     }
 
     private fun confirmLeave() {
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.my_rules_unsaved)
             .setPositiveButton(R.string.my_rules_apply) { _, _ -> apply(); finish() }
             .setNegativeButton(R.string.my_rules_discard) { _, _ -> finish() }
@@ -270,7 +270,7 @@ class MyRulesActivity : AppCompatActivity() {
             getString(R.string.my_rules_add_hide),
             getString(R.string.my_rules_add_allow)
         )
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.my_rules_add)
             .setItems(kinds) { _, which ->
                 when (which) {
@@ -319,7 +319,7 @@ class MyRulesActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
             for (f in fields) addView(f, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = OrbitDialog(this)
             .setTitle(title)
             .setView(box)
             .setPositiveButton(R.string.my_rules_add, null)

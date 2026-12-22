@@ -177,7 +177,7 @@ class TabsSheet(
 
     private fun confirmCloseAll(sheet: BottomSheetDialog) {
         val count = tabs().size
-        androidx.appcompat.app.AlertDialog.Builder(context)
+        OrbitDialog(context, danger = true)
             .setTitle(R.string.close_all_tabs)
             .setMessage(context.resources.getQuantityString(R.plurals.close_all_tabs_confirm, count, count))
             .setNegativeButton(R.string.cancel, null)

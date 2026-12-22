@@ -41,6 +41,7 @@ class OpenInAppSheet(
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(20), dp(24), dp(16))
+            addSheetHandle()
         }
         val onSurface = MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurface)
         val onVariant = MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurfaceVariant)

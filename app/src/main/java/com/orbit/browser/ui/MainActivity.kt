@@ -2193,7 +2193,7 @@ class MainActivity : AppCompatActivity(),
             addView(password)
         }
         var answered = false
-        authDialog = AlertDialog.Builder(this)
+        authDialog = OrbitDialog(this)
             .setTitle(R.string.auth_title)
             .setMessage(getString(R.string.auth_message, host))
             .setView(form)
@@ -2215,7 +2215,7 @@ class MainActivity : AppCompatActivity(),
             return
         }
         var answered = false
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.resubmit_title)
             .setMessage(R.string.resubmit_message)
             .setPositiveButton(R.string.resubmit_send) { _, _ ->
@@ -2242,7 +2242,7 @@ class MainActivity : AppCompatActivity(),
         options.add(R.string.link_open_private_tab)
         if (pinned) options.add(R.string.shortcut_edit)
         options.add(R.string.shortcut_remove)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(label)
             .setItems(options.map { getString(it) }.toTypedArray()) { _, which ->
                 when (options[which]) {
@@ -2262,7 +2262,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun confirmHideShortcut(entry: BrowserDb.Entry, label: String) {
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(label)
             .setMessage(R.string.shortcut_remove_confirm)
             .setPositiveButton(R.string.shortcut_remove) { _, _ -> hideShortcut(entry) }
@@ -2303,7 +2303,7 @@ class MainActivity : AppCompatActivity(),
             addView(nameInput)
             addView(urlInput)
         }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(if (existing == null) R.string.shortcut_add_title else R.string.shortcut_edit)
             .setView(form)
             .setPositiveButton(R.string.save) { _, _ ->

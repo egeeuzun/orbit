@@ -34,6 +34,7 @@ class RequestLogSheet(
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(24))
+            addSheetHandle()
         }
 
         fun text(s: CharSequence, sp: Float, color: Int, bold: Boolean = false, lines: Int = 0) =

@@ -16,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
@@ -271,7 +270,7 @@ class SettingsActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val progress = AlertDialog.Builder(this)
+        val progress = OrbitDialog(this)
             .setMessage(R.string.import_working)
             .setCancelable(false)
             .show()
@@ -293,7 +292,7 @@ class SettingsActivity : AppCompatActivity() {
                         if (r.historySkipped) append("\n\n").append(getString(R.string.import_history_skipped))
                     }
                 }
-                AlertDialog.Builder(this)
+                OrbitDialog(this)
                     .setTitle(R.string.pref_import)
                     .setMessage(message)
                     .setPositiveButton(R.string.ok, null)
@@ -303,7 +302,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun chooseImportFile() {
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_import)
             .setMessage(R.string.import_help)
             .setNegativeButton(R.string.cancel, null)
@@ -356,7 +355,7 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.home_background_pick),
             getString(R.string.home_background_remove)
         )
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_home_background)
             .setItems(options) { _, which ->
                 if (which == 0) {
@@ -603,7 +602,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun openAbout() = startActivity(Intent(this, AboutActivity::class.java))
 
     private fun confirmClearData() {
-        AlertDialog.Builder(this)
+        OrbitDialog(this, danger = true)
             .setTitle(R.string.clear_data_title)
             .setMessage(R.string.clear_data_message)
             .setNegativeButton(R.string.cancel, null)
@@ -622,7 +621,7 @@ class SettingsActivity : AppCompatActivity() {
         val names = Prefs.SEARCH_ENGINES.keys.toTypedArray()
         val values = Prefs.SEARCH_ENGINES.values.toList()
         val checked = values.indexOf(prefs.searchEngine)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.search_engine)
             .setSingleChoiceItems(names, checked) { dialog, which ->
                 prefs.searchEngine = values[which]
@@ -645,7 +644,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun chooseAppLinks() {
         val links = com.orbit.browser.browser.AppLinks(this)
         val saved = links.rememberedCount
-        val builder = AlertDialog.Builder(this)
+        val builder = OrbitDialog(this)
             .setTitle(R.string.pref_app_links)
             .setSingleChoiceItems(
                 appLinkModes.map { getString(it.second) }.toTypedArray(),
@@ -681,7 +680,7 @@ class SettingsActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.home_page)
             .setView(pad(input))
             .setPositiveButton(R.string.save) { _, _ ->
@@ -703,7 +702,7 @@ class SettingsActivity : AppCompatActivity() {
         val enabled = prefs.enabledLists
         val checked = BooleanArray(catalog.size) { enabled.contains(catalog[it].id) }
 
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_filter_lists)
             .setMultiChoiceItems(titles, checked) { _, which, isChecked ->
                 checked[which] = isChecked
@@ -758,7 +757,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun chooseSiteExceptions() {
         val hosts = prefs.siteOverrides.keys.sorted()
         val names = if (hosts.isEmpty()) arrayOf(getString(R.string.no_exceptions)) else hosts.toTypedArray()
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_site_exceptions)
             .setItems(names) { _, which -> if (hosts.isNotEmpty()) editSiteProfile(hosts[which]) }
             .setPositiveButton(R.string.add_site) { _, _ -> addSiteException() }
@@ -771,7 +770,7 @@ class SettingsActivity : AppCompatActivity() {
             hint = "example.com"
             minLines = 1
         }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.add_site)
             .setView(pad(input))
             .setPositiveButton(R.string.save) { _, _ ->
@@ -799,7 +798,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         fun eff(feature: String) = current[feature] ?: global(feature)
 
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * density).toInt(), (12 * density).toInt(), (24 * density).toInt(), 0)
+        }
         val labels = listOf(
             R.string.pref_optimizations to Prefs.FEATURE_BASE,
             R.string.pref_turbo_content_vis to Prefs.FEATURE_CV,
@@ -808,8 +811,10 @@ class SettingsActivity : AppCompatActivity() {
             R.string.pref_turbo_lib_cache to Prefs.FEATURE_LIB
         )
         val switches = labels.map { (titleRes, feature) ->
-            val sw = android.widget.Switch(this).apply {
+            val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
                 text = getString(titleRes)
+                textSize = 16f
+                switchPadding = (16 * density).toInt()
                 isChecked = eff(feature)
             }
             container.addView(
@@ -821,7 +826,7 @@ class SettingsActivity : AppCompatActivity() {
             )
             feature to sw
         }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(host)
             .setView(container)
             .setPositiveButton(R.string.save) { _, _ ->
@@ -847,7 +852,7 @@ class SettingsActivity : AppCompatActivity() {
             maxLines = 12
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
         }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_custom_urls)
             .setView(pad(input))
             .setPositiveButton(R.string.save) { _, _ ->
@@ -872,7 +877,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun chooseBlockLevel() {
         val options = arrayOf(getString(R.string.block_level_standard), getString(R.string.block_level_strict))
         val values = intArrayOf(Prefs.BLOCK_STANDARD, Prefs.BLOCK_STRICT)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_block_level)
             .setSingleChoiceItems(options, values.indexOf(prefs.blockingLevel).coerceAtLeast(0)) { dialog, which ->
                 prefs.blockingLevel = values[which]
@@ -885,7 +890,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun chooseDownloadConnections() {
         val options = arrayOf("1", "2", "4", "8")
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_download_connections)
             .setSingleChoiceItems(options, options.indexOf(prefs.downloadConnections.toString()).coerceAtLeast(0)) { d, which ->
                 prefs.downloadConnections = options[which].toInt()
@@ -914,7 +919,7 @@ class SettingsActivity : AppCompatActivity() {
             else it.toString()
         }.toTypedArray()
         val checked = values.indexOf(prefs.liveTabSetting).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_live_tabs)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 prefs.liveTabSetting = values[which]
@@ -945,7 +950,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         val values = arrayOf(Prefs.URL_BAR_AUTO, Prefs.URL_BAR_TOP, Prefs.URL_BAR_BOTTOM)
         val checked = values.indexOf(prefs.urlBarPosition).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_url_bar)
             .setSingleChoiceItems(options, checked) { dialog, which ->
                 prefs.urlBarPosition = values[which]
@@ -963,7 +968,7 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.theme_light),
             getString(R.string.theme_dark)
         )
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(R.string.pref_theme)
             .setSingleChoiceItems(names, prefs.theme) { dialog, which ->
                 prefs.theme = which
