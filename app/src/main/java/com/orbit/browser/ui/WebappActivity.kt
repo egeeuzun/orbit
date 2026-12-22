@@ -27,6 +27,8 @@ import com.orbit.browser.browser.SslExceptions
 import com.orbit.browser.browser.Tab
 import com.orbit.browser.browser.WebViewFactory
 import com.orbit.browser.data.Prefs
+import com.orbit.browser.download.DownloadTarget
+import com.orbit.browser.download.LocalDownloads
 import com.orbit.browser.util.UrlUtils
 
 /**
@@ -84,7 +86,13 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         web.webChromeClient = OrbitChromeClient(tab, this)
         web.setDownloadListener { url, ua, disposition, mime, size ->
             try {
-                DownloadHelper.enqueue(
+                if (LocalDownloads.handles(url)) {
+                    val job = LocalDownloads.prepare(this, web, url, disposition, mime)
+                    if (!DownloadTarget.canWrite(this)) job?.fail(R.string.download_storage_denied)
+                    else if (job?.start() != null) {
+                        Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
+                    }
+                } else DownloadHelper.enqueue(
                     this, url, ua, disposition, mime, size,
                     cookies = web.cookies,
                     referer = web.url

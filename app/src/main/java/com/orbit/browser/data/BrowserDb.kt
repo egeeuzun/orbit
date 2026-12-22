@@ -67,22 +67,22 @@ class BrowserDb private constructor(context: Context) :
         async({ suggest(query) }, then)
 
     /**
-     * Adres çubuğu önerileri: yerel geçmiş + isteğe bağlı seçili arama
+     * Adres çubuğu önerileri: yer imleri ve geçmiş + isteğe bağlı seçili arama
      * motoru önerileri.
      *
      * [then] iki kez çağrılabilir: önce yerel sonuçlar hemen, sonra (varsa)
-     * çevrimiçi önerilerle birleşmiş liste. Böylece yerel öneriler ağı
-     * beklemez ve ağ isteği veritabanı iş parçacığını tıkamaz.
+     * çevrimiçi önerilerle birlikte. Böylece yerel öneriler ağı beklemez ve
+     * ağ isteği veritabanı iş parçacığını tıkamaz.
      */
     fun suggestWithOnlineAsync(
         query: String,
         includeOnline: Boolean,
         engineUrl: String,
-        then: (List<Entry>) -> Unit
+        then: (local: List<Match>, online: List<Entry>) -> Unit
     ) {
-        if (includeOnline) latestOnlineQuery = query
-        async({ suggest(query, limit = 5) }) { local ->
-            then(local)
+        latestOnlineQuery = if (includeOnline) query else ""
+        async({ matches(query, limit = 5) }) { local ->
+            then(local, emptyList())
             if (!includeOnline) return@async
             net.execute {
                 // Kullanıcı yazmaya devam ettiyse bu sorgu için ağa çıkılmaz.
@@ -93,17 +93,48 @@ class BrowserDb private constructor(context: Context) :
                     emptyList()
                 }
                 if (online.isEmpty() || latestOnlineQuery != query) return@execute
-                val combined = ArrayList<Entry>(local.size + online.size)
-                combined.addAll(local)
-                for (item in online) {
-                    if (local.none { it.title.equals(item.title, ignoreCase = true) }) {
-                        combined.add(item)
-                    }
-                }
-                val result = if (combined.size > 7) combined.subList(0, 7) else combined
-                main.post { then(result) }
+                main.post { then(local, online) }
             }
         }
+    }
+
+    /** Önce yer imleri, sonra geçmiş; aynı adres bir kez. */
+    private fun matches(query: String, limit: Int): List<Match> {
+        val out = LinkedHashMap<String, Match>()
+        val pattern = containsPattern(query)
+        readableDatabase.rawQuery(
+            "SELECT url, title FROM bookmarks WHERE $MATCH " +
+                "ORDER BY created DESC LIMIT ?",
+            arrayOf(pattern, pattern, limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val url = c.getString(0)
+                out[url] = Match(Entry(url, c.getString(1).orEmpty()), bookmark = true)
+            }
+        }
+        for (entry in suggest(query, limit)) {
+            if (out.size >= limit) break
+            if (entry.url !in out) out[entry.url] = Match(entry, bookmark = false)
+        }
+        return out.values.toList()
+    }
+
+    /**
+     * Büyük/küçük harf ayırmayan "içinde geçer" kalıbı. SQLite'ın `LIKE`'ı
+     * yalnız ASCII harfleri eşler ("şeker" ile "Şeker" bulunmazdı); `GLOB`'da
+     * her harf iki hâliyle yazılır. i/ı/I/İ tek harf sayılır: adresler
+     * İngilizce, başlıklar Türkçe kurallıdır. Sorgudaki jokerler düz metindir.
+     */
+    private fun containsPattern(query: String): String = buildString {
+        append('*')
+        for (c in query) when {
+            c in "iıIİ" -> append("[iıIİ]")
+            c == '*' || c == '?' || c == '[' -> append('[').append(c).append(']')
+            c.lowercaseChar() != c.uppercaseChar() ->
+                append('[').append(c.lowercaseChar()).append(c.uppercaseChar()).append(']')
+            else -> append(c)
+        }
+        append('*')
     }
 
     /** Başlangıç ekranı kısayolları. */
@@ -169,12 +200,12 @@ class BrowserDb private constructor(context: Context) :
     /** Adres çubuğu önerileri: sık ve yeni ziyaret edilenler önce. */
     fun suggest(query: String, limit: Int = 6): List<Entry> {
         if (query.isBlank()) return emptyList()
-        val like = "%$query%"
+        val pattern = containsPattern(query)
         val out = ArrayList<Entry>(limit)
         readableDatabase.rawQuery(
-            "SELECT url, title FROM history WHERE url LIKE ? OR title LIKE ? " +
+            "SELECT url, title FROM history WHERE $MATCH " +
                 "ORDER BY visits DESC, last_visit DESC LIMIT ?",
-            arrayOf(like, like, limit.toString())
+            arrayOf(pattern, pattern, limit.toString())
         ).use { c ->
             while (c.moveToNext()) out.add(Entry(c.getString(0), c.getString(1).orEmpty()))
         }
@@ -182,7 +213,44 @@ class BrowserDb private constructor(context: Context) :
     }
 
     /** Arka planda okur; yazımlarla aynı sırada olduğu için bekleyen silmeleri de görür. */
-    fun historyAsync(then: (List<Entry>) -> Unit) = async({ history() }, then)
+    fun historyPageAsync(query: String, after: Entry?, limit: Int, then: (List<Entry>) -> Unit) =
+        async({ historyPage(query, after, limit) }, then)
+
+    /**
+     * Geçmişin [after] girdisinden sonraki sayfası (yeniden eskiye). OFFSET
+     * yerine son girdinin zamanı ve kimliği kullanılır: arada silme olunca
+     * satır atlanmaz ve derin sayfalar da indeksten ucuza okunur. Eşit
+     * zamanda `id ASC`, `history_time` indeksinin kendi sırasıdır.
+     */
+    private fun historyPage(query: String, after: Entry?, limit: Int): List<Entry> {
+        val where = ArrayList<String>(2)
+        val args = ArrayList<String>(6)
+        if (query.isNotEmpty()) {
+            where.add(MATCH)
+            val pattern = containsPattern(query)
+            args.add(pattern)
+            args.add(pattern)
+        }
+        if (after != null) {
+            where.add("last_visit <= ? AND (last_visit < ? OR id > ?)")
+            args.add(after.time.toString())
+            args.add(after.time.toString())
+            args.add(after.id.toString())
+        }
+        args.add(limit.toString())
+        val filter = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ") + " "
+        val out = ArrayList<Entry>(limit)
+        readableDatabase.rawQuery(
+            "SELECT url, title, last_visit, id FROM history " + filter +
+                "ORDER BY last_visit DESC, id ASC LIMIT ?",
+            args.toTypedArray()
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(Entry(c.getString(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3)))
+            }
+        }
+        return out
+    }
 
     fun history(limit: Int = 300): List<Entry> {
         val out = ArrayList<Entry>()
@@ -274,6 +342,41 @@ class BrowserDb private constructor(context: Context) :
     fun bookmarksAsync(limit: Int, then: (List<Entry>) -> Unit) =
         async({ bookmarks(limit) }, then)
 
+    fun searchBookmarksAsync(query: String, then: (List<Entry>) -> Unit) =
+        async({ searchBookmarks(query) }, then)
+
+    private fun searchBookmarks(query: String): List<Entry> {
+        if (query.isEmpty()) return bookmarks()
+        val pattern = containsPattern(query)
+        val out = ArrayList<Entry>()
+        readableDatabase.rawQuery(
+            "SELECT url, title FROM bookmarks WHERE $MATCH ORDER BY created DESC",
+            arrayOf(pattern, pattern)
+        ).use { c ->
+            while (c.moveToNext()) out.add(Entry(c.getString(0), c.getString(1).orEmpty()))
+        }
+        return out
+    }
+
+    /**
+     * Yer imini yerinde günceller; `created` değişmediği için sırası korunur.
+     * Yeni adres başka bir yer imindeyse ona dokunulmaz ve [then] `false` alır.
+     */
+    fun updateBookmark(oldUrl: String, url: String, title: String, then: (Boolean) -> Unit) =
+        async({
+            val changed = writableDatabase.updateWithOnConflict(
+                "bookmarks",
+                ContentValues().apply {
+                    put("url", url)
+                    put("title", title)
+                },
+                "url = ?", arrayOf(oldUrl),
+                SQLiteDatabase.CONFLICT_IGNORE
+            ) > 0
+            if (changed) notifyBookmarksChanged()
+            changed
+        }, then)
+
     /** En yeni önce; [limit] negatifse hepsi. */
     fun bookmarks(limit: Int = -1): List<Entry> {
         val out = ArrayList<Entry>()
@@ -284,6 +387,15 @@ class BrowserDb private constructor(context: Context) :
             while (c.moveToNext()) out.add(Entry(c.getString(0), c.getString(1).orEmpty()))
         }
         return out
+    }
+
+    /** Dışa aktarım: liste belleğe alınmadan eskiden yeniye tek tek verilir. Arka plan iş parçacığında. */
+    fun forEachBookmark(action: (url: String, title: String, created: Long) -> Unit) {
+        readableDatabase.rawQuery(
+            "SELECT url, title, created FROM bookmarks ORDER BY created", null
+        ).use { c ->
+            while (c.moveToNext()) action(c.getString(0), c.getString(1).orEmpty(), c.getLong(2))
+        }
     }
 
     // ------------------------------------------------------------------- aktarım
@@ -356,11 +468,16 @@ class BrowserDb private constructor(context: Context) :
         return items.size
     }
 
-    data class Entry(val url: String, val title: String)
+    /** [time] ve [id] yalnız geçmiş sayfalarında dolar (tarih başlığı ve sayfalama). */
+    data class Entry(val url: String, val title: String, val time: Long = 0, val id: Long = 0)
+
+    /** Yerel öneri; simgesi kaynağına göre seçilir. */
+    data class Match(val entry: Entry, val bookmark: Boolean)
 
     companion object {
         private const val NAME = "orbit.db"
         private const val VERSION = 1
+        private const val MATCH = "(url GLOB ? OR title GLOB ?)"
 
         @Volatile
         private var instance: BrowserDb? = null

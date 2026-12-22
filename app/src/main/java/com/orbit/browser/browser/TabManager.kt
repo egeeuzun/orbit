@@ -459,6 +459,8 @@ class TabManager(
      */
     fun saveGoodState(tab: Tab) {
         val web = tab.webView ?: return
+        // Hata sayfası "iyi durum" değildir; önceki paket korunur.
+        if (tab.loadError != null) return
         if (tab.isHome) {
             tab.lastGoodState = null
             return
@@ -555,6 +557,8 @@ class TabManager(
         tab.bridge?.detach()
         tab.bridge = null
         tab.webView = null
+        // Yeni WebView adresi yeniden dener; hata sürerse yeniden bildirilir.
+        tab.loadError = null
         // Uyutulan sekmenin durumu [Tab.savedState]'te; ölümde ise çağıran
         // paketi önceden alır. Her iki durumda ikinci kopya tutulmaz.
         tab.lastGoodState = null
@@ -676,7 +680,11 @@ class TabManager(
     /** Yenile: sertifika hatasıyla açılamayan sayfada altta kalan eskisi değil, o adres denenir. */
     fun reload(tab: Tab) {
         val web = tab.webView ?: return
-        val failed = tab.sslError?.url
+        // Hata sayfası WebView'e işlenmemişse `reload` önceki sayfayı yenilerdi.
+        val failed = tab.sslError?.url ?: tab.loadError?.let { error ->
+            error.stale = true
+            error.url.takeUnless { MainFrameUrl.same(it, web.url) }
+        }
         tab.sslError = null
         if (failed != null) web.loadUrl(failed, extraHeaders()) else web.reload()
     }

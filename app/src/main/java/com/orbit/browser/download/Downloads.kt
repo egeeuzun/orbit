@@ -67,12 +67,12 @@ object Downloads {
 
     fun resume(context: Context, id: Long) {
         val item = DownloadStore.get(id) ?: return
-        if (tasks.containsKey(id) || item.state == DownloadItem.State.DONE) return
+        if (tasks.containsKey(id) || item.state == DownloadItem.State.DONE || item.isLocal) return
         // Kanal yeniden açılınca hedef (MediaStore kaydı) yoksa sıfırdan başlar.
-        if (item.target != null && !target(context).exists(item)) {
-            item.target = null
-            synchronized(item.segments) { item.segments.clear() }
-        }
+        if (item.target != null && !target(context).exists(item)) item.target = null
+        // Hedef yoksa (iptalde silindi) eski ilerleme geçersiz: kalırsa yeni
+        // boş dosyada "bitmiş" aralıklar atlanır ve dosya bozulur.
+        if (item.target == null) synchronized(item.segments) { item.segments.clear() }
         if (item.state == DownloadItem.State.FAILED || item.state == DownloadItem.State.CANCELED) {
             if (!item.resumable) synchronized(item.segments) { item.segments.clear() }
         }
@@ -84,6 +84,7 @@ object Downloads {
     }
 
     fun cancel(context: Context, id: Long) {
+        if (LocalDownloads.cancel(id)) return
         val task = tasks[id]
         if (task != null) {
             task.stop(DownloadItem.State.CANCELED)
@@ -101,7 +102,10 @@ object Downloads {
     fun remove(context: Context, id: Long, deleteFile: Boolean) {
         tasks[id]?.stop(DownloadItem.State.CANCELED)
         val item = DownloadStore.get(id)
-        if (item != null && (deleteFile || item.state != DownloadItem.State.DONE)) target(context).delete(item)
+        // Süren yerel indirmenin dosyasını kendi yazıcısı siler (yarışmasın).
+        if (!LocalDownloads.cancel(id) &&
+            item != null && (deleteFile || item.state != DownloadItem.State.DONE)
+        ) target(context).delete(item)
         DownloadStore.remove(id)
         DownloadNotifier.cancelDone(context, id)
     }
@@ -145,7 +149,7 @@ object Downloads {
         val target = target(context)
         val now = System.currentTimeMillis()
         val fileName = if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"
-        val item = DownloadItem(now, url, fileName, PdfPage.MIME, null, null, null, now)
+        val item = DownloadItem(now, LocalDownloads.storedUrl(url), fileName, PdfPage.MIME, null, null, null, now)
         thread(name = "pdf-save") {
             val ok = try {
                 FileInputStream(file).channel.use { from ->

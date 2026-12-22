@@ -4,6 +4,11 @@
     <!-- Address bar -->
     <string name="url_hint">Search or enter address</string>
     <string name="search_or_type_url">Search with %1$s or enter address</string>
+    <string name="switch_to_tab">Switch to tab · %1$s</string>
+    <string name="link_you_copied">Link you copied</string>
+    <string name="text_you_copied">Text you copied</string>
+    <string name="fill_in_address">Put in address bar</string>
+    <string name="clipboard_not_opened">The copied text can\'t be opened</string>
     <string name="reload">Reload</string>
     <string name="stop">Stop</string>
     <string name="tabs">Tabs</string>
@@ -42,6 +47,8 @@
     <string name="shortcut_added">Shortcut added to Home screen</string>
     <string name="shortcut_failed">Could not add shortcut</string>
     <string name="settings">Settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_empty">No matching settings</string>
     <string name="forward">Forward</string>
     <string name="back">Back</string>
     <string name="home">Home</string>
@@ -72,11 +79,18 @@
 
     <!-- Settings -->
     <string name="settings_general">General</string>
-    <string name="settings_blocking">Content blocking</string>
-    <string name="settings_privacy">Privacy</string>
+    <string name="settings_general_sum">Search engine, home page, links, tabs</string>
+    <string name="settings_blocking">Ad blocking</string>
+    <string name="settings_blocking_sum">Blocking level, filter lists, custom rules</string>
+    <string name="settings_privacy">Privacy and security</string>
+    <string name="settings_privacy_sum">Cookies, tracking, history, clear data</string>
     <string name="settings_performance">Performance</string>
+    <string name="settings_performance_sum">Memory, optimization, Turbo pack</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_sum">Theme, address bar, home screen</string>
     <string name="settings_about">About</string>
+    <string name="settings_data">Bookmarks and data</string>
+    <string name="settings_data_sum">Import, export, move to another phone</string>
 
     <string name="pref_about_orbit">About Orbit</string>
     <string name="pref_about_orbit_sum">Version %1$s · Features and details</string>
@@ -87,6 +101,7 @@
     <string name="home_start_screen">Start screen</string>
     <string name="home_page_hint">Leave empty for the start screen</string>
     <string name="home_page">Home page</string>
+    <string name="settings_group_home">Home screen</string>
     <string name="pref_home_background">Home screen photo</string>
     <string name="home_background_none">None</string>
     <string name="home_background_custom">Custom photo</string>
@@ -102,6 +117,14 @@
     <string name="import_history_skipped">History saving is turned off, so the history in this file was not imported.</string>
     <string name="import_empty">No bookmarks or history found in this file.</string>
     <string name="import_failed">This file couldn\'t be read. Choose a bookmarks HTML file, a Chromium Bookmarks/History file, History.json or places.sqlite.</string>
+    <string name="pref_export">Export bookmarks</string>
+    <string name="pref_export_sum">Saves an HTML file. Android backup doesn\'t include bookmarks, so use this to move them to another phone.</string>
+    <plurals name="export_done">
+        <item quantity="one">%1$d bookmark exported</item>
+        <item quantity="other">%1$d bookmarks exported</item>
+    </plurals>
+    <string name="export_empty">No bookmarks to export</string>
+    <string name="export_failed">Couldn\'t export bookmarks</string>
     <string name="pref_adblock">Ad &amp; tracker blocking</string>
     <string name="pref_adblock_sum">Brave adblock engine, uBlock Origin filter lists</string>
     <string name="pref_cosmetic">Cosmetic filtering</string>
@@ -109,13 +132,17 @@
     <string name="pref_generic_cosmetic">Generic cosmetic filters</string>
     <string name="pref_generic_cosmetic_sum">Queried on demand based on page DOM elements</string>
     <string name="pref_filter_lists">Filter lists</string>
+    <string name="settings_group_lists">Lists and rules</string>
     <string name="pref_update_lists">Update filter lists now</string>
     <string name="pref_custom_rules">Custom rules</string>
     <string name="pref_custom_rules_sum">One rule per line (uBlock Origin syntax)</string>
     <string name="pref_custom_urls">Custom filter URLs</string>
     <string name="pref_custom_urls_sum">Add external filter list subscriptions (one URL per line)</string>
+    <string name="pref_engine_status">Engine status</string>
     <string name="custom_urls_added">%1$d custom filter subscriptions added</string>
     <string name="pref_js">JavaScript</string>
+    <string name="settings_group_web">Websites</string>
+    <string name="settings_group_history">History and data</string>
     <string name="pref_3p_cookies">Block third-party cookies</string>
     <string name="pref_dnt">Do Not Track (DNT + GPC)</string>
     <string name="pref_safe_browsing">Safe Browsing</string>
@@ -151,6 +178,7 @@
     <string name="pref_optimizations">Optimization</string>
     <string name="pref_optimizations_sum">Lazy images, async decoding, renderer priority</string>
     <string name="pref_turbo">Turbo pack</string>
+    <string name="settings_group_turbo">Turbo</string>
     <string name="pref_turbo_warning">Turbo pack: aggressive optimization. It may break some site features (animations, lazy feeds, scripts).</string>
     <string name="pref_turbo_content_vis">Skip off-screen rendering</string>
     <string name="pref_turbo_no_anim">Disable CSS animations</string>
@@ -273,9 +301,20 @@
     <string name="clear">Clear</string>
     <string name="empty_history">History is empty</string>
     <string name="empty_bookmarks">No bookmarks</string>
+    <string name="search_history">Search history</string>
+    <string name="search_bookmarks">Search bookmarks</string>
+    <string name="search_no_results">No results</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="entry_delete">Delete</string>
+    <string name="entry_edit">Edit</string>
+    <string name="bookmark_edit_title">Edit bookmark</string>
+    <string name="bookmark_name_hint">Name</string>
+    <string name="bookmark_url_hint">Address</string>
+    <string name="bookmark_url_invalid">Invalid address</string>
+    <string name="bookmark_url_exists">Another bookmark already uses this address</string>
     <string name="bookmarks_bar">Bookmarks bar</string>
     <string name="bookmarks_bar_all">All bookmarks</string>
     <string name="bookmarks_bar_hide">Hide bookmarks bar</string>
@@ -296,6 +335,15 @@
     <string name="page_crashed">The page was closed again to free memory. Tap reload to try again</string>
     <string name="page_renderer_crashed_reloaded">The page crashed and is reloading</string>
     <string name="page_renderer_crashed">The page crashed again. Tap reload to try again</string>
+    <string name="load_error_offline">No internet connection</string>
+    <string name="load_error_offline_message">Check your Wi-Fi or mobile data. The page will reload when you are back online.</string>
+    <string name="load_error_not_found">Site not found</string>
+    <string name="load_error_not_found_message">The server address could not be found. Check the address for typos.</string>
+    <string name="load_error_connection">Could not connect</string>
+    <string name="load_error_connection_message">The site did not respond or the connection was interrupted.</string>
+    <string name="load_error_generic">Page could not be opened</string>
+    <string name="load_error_generic_message">Something went wrong while loading this page.</string>
+    <string name="load_error_retry">Retry</string>
     <string name="ssl_error">Could not verify the security certificate of %1$s; the page was not opened.</string>
     <string name="ssl_error_old_android">This Android version\'s certificate store may be out of date.</string>
     <string name="site_info">Site information</string>
@@ -382,10 +430,14 @@
     <string name="download_state_paused">Paused</string>
     <string name="download_state_canceled">Canceled</string>
     <string name="download_file_missing">The file no longer exists</string>
+    <string name="download_blob_failed">Couldn\'t read the file from the page</string>
+    <string name="download_page_closed">The page was closed or changed before the download finished</string>
+    <string name="download_storage_denied">Storage permission is needed to save this file</string>
     <string name="download_no_app">No app can open this file</string>
     <string name="download_remove_from_list">Remove from list</string>
     <string name="download_delete_file">Delete file</string>
     <string name="settings_downloads">Downloads</string>
+    <string name="settings_downloads_sum">Download manager, PDF files</string>
     <string name="pref_builtin_downloader">Orbit download manager</string>
     <string name="pref_builtin_downloader_sum">Faster downloads over several connections, with pause and resume. Turn off to use the system download manager.</string>
     <string name="pref_download_connections">Connections per download</string>

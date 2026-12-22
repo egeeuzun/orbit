@@ -4,6 +4,11 @@
     <!-- Adres çubuğu -->
     <string name="url_hint">Ara veya adres gir</string>
     <string name="search_or_type_url">%1$s ile arayın veya adres yazın</string>
+    <string name="switch_to_tab">Sekmeye geç · %1$s</string>
+    <string name="link_you_copied">Kopyaladığınız bağlantı</string>
+    <string name="text_you_copied">Kopyaladığınız metin</string>
+    <string name="fill_in_address">Adres çubuğuna yaz</string>
+    <string name="clipboard_not_opened">Kopyalanan metin açılamıyor</string>
     <string name="reload">Yenile</string>
     <string name="stop">Durdur</string>
     <string name="tabs">Sekmeler</string>
@@ -38,6 +43,8 @@
     <string name="desktop_site">Masaüstü görünümü</string>
     <string name="add_to_home">Ana ekrana ekle</string>
     <string name="settings">Ayarlar</string>
+    <string name="settings_search_hint">Ayarlarda ara</string>
+    <string name="settings_search_empty">Eşleşen ayar yok</string>
     <string name="forward">İleri</string>
     <string name="back">Geri</string>
     <string name="home">Ana sayfa</string>
@@ -68,11 +75,18 @@
 
     <!-- Ayarlar -->
     <string name="settings_general">Genel</string>
-    <string name="settings_blocking">İçerik engelleme</string>
-    <string name="settings_privacy">Gizlilik</string>
+    <string name="settings_general_sum">Arama motoru, ana sayfa, bağlantılar, sekmeler</string>
+    <string name="settings_blocking">Reklam engelleme</string>
+    <string name="settings_blocking_sum">Engelleme düzeyi, filtre listeleri, özel kurallar</string>
+    <string name="settings_privacy">Gizlilik ve güvenlik</string>
+    <string name="settings_privacy_sum">Çerezler, izlenme, geçmiş, veri temizleme</string>
     <string name="settings_performance">Performans</string>
+    <string name="settings_performance_sum">Bellek, optimizasyon, Turbo paketi</string>
     <string name="settings_appearance">Görünüm</string>
+    <string name="settings_appearance_sum">Tema, adres çubuğu, başlangıç ekranı</string>
     <string name="settings_about">Hakkında</string>
+    <string name="settings_data">Yer imleri ve veriler</string>
+    <string name="settings_data_sum">İçe ve dışa aktarma, başka telefona taşıma</string>
 
     <string name="pref_about_orbit">Orbit Hakkında</string>
     <string name="pref_about_orbit_sum">Sürüm %1$s · Özellikler ve detaylar</string>
@@ -83,6 +97,7 @@
     <string name="home_start_screen">Başlangıç ekranı</string>
     <string name="home_page_hint">Başlangıç ekranı için boş bırakın</string>
     <string name="home_page">Ana sayfa</string>
+    <string name="settings_group_home">Başlangıç ekranı</string>
     <string name="pref_home_background">Başlangıç ekranı fotoğrafı</string>
     <string name="home_background_none">Yok</string>
     <string name="home_background_custom">Özel fotoğraf</string>
@@ -98,6 +113,14 @@
     <string name="import_history_skipped">Geçmiş kaydetme kapalı olduğu için dosyadaki geçmiş aktarılmadı.</string>
     <string name="import_empty">Bu dosyada yer imi ya da geçmiş bulunamadı.</string>
     <string name="import_failed">Bu dosya okunamadı. Yer imi HTML dosyası, Chromium Bookmarks/History, History.json ya da places.sqlite seçin.</string>
+    <string name="pref_export">Yer imlerini dışa aktar</string>
+    <string name="pref_export_sum">HTML dosyası olarak kaydeder. Yer imleri Android yedeğine girmez; başka telefona taşımanın yolu budur.</string>
+    <plurals name="export_done">
+        <item quantity="one">%1$d yer imi dışa aktarıldı</item>
+        <item quantity="other">%1$d yer imi dışa aktarıldı</item>
+    </plurals>
+    <string name="export_empty">Dışa aktarılacak yer imi yok</string>
+    <string name="export_failed">Yer imleri dışa aktarılamadı</string>
     <string name="pref_adblock">Reklam ve izleyici engelleme</string>
     <string name="pref_adblock_sum">Brave adblock motoru, uBlock Origin filtre listeleri</string>
     <string name="pref_cosmetic">Kozmetik filtreleme</string>
@@ -105,13 +128,17 @@
     <string name="pref_generic_cosmetic">Genel kozmetik filtreler</string>
     <string name="pref_generic_cosmetic_sum">Sayfadaki öğelere göre isteğe bağlı sorgulanır</string>
     <string name="pref_filter_lists">Filtre listeleri</string>
+    <string name="settings_group_lists">Listeler ve kurallar</string>
     <string name="pref_update_lists">Listeleri şimdi güncelle</string>
     <string name="pref_custom_rules">Kendi kurallarım</string>
     <string name="pref_custom_rules_sum">Her satıra bir filtre (uBlock Origin sözdizimi)</string>
     <string name="pref_custom_urls">Özel filtre URL\'leri</string>
     <string name="pref_custom_urls_sum">Dış kural listesi aboneliği ekleyin (her satıra bir URL)</string>
+    <string name="pref_engine_status">Motor durumu</string>
     <string name="custom_urls_added">%1$d özel kural aboneliği eklendi</string>
     <string name="pref_js">JavaScript</string>
+    <string name="settings_group_web">Web siteleri</string>
+    <string name="settings_group_history">Geçmiş ve veriler</string>
     <string name="pref_3p_cookies">Üçüncü taraf çerezleri engelle</string>
     <string name="pref_dnt">İzlenmek istemiyorum (DNT + GPC)</string>
     <string name="pref_safe_browsing">Güvenli Gezinme</string>
@@ -144,6 +171,21 @@
     <string name="pref_live_tabs_manual_sum">%1$d (bu cihaz için otomatik değer %2$d)</string>
     <string name="pref_block_images">Görselleri yükleme</string>
     <string name="pref_block_images_sum">Veri ve bellek tasarrufu</string>
+    <string name="pref_optimizations">Optimizasyon</string>
+    <string name="pref_optimizations_sum">Görsellerin ertelenmesi ve eşzamansız çözülmesi, işleyici önceliği</string>
+    <string name="pref_turbo">Turbo paketi</string>
+    <string name="settings_group_turbo">Turbo</string>
+    <string name="pref_turbo_warning">Turbo paketi: agresif optimizasyon. Bazı site özelliklerini (animasyonlar, kaydırdıkça yüklenen akışlar, betikler) bozabilir.</string>
+    <string name="pref_turbo_content_vis">Ekran dışını çizme</string>
+    <string name="pref_turbo_no_anim">CSS animasyonlarını kapat</string>
+    <string name="pref_turbo_lib_cache">CDN kütüphaneleri için yerel önbellek</string>
+    <string name="pref_turbo_gpu">GPU rahatlatma</string>
+    <string name="pref_turbo_gpu_sum">Gölgeleri, filtreleri ve sabit arka planları kapatır</string>
+    <string name="pref_site_exceptions">Site istisnaları</string>
+    <string name="pref_site_exceptions_sum">Siteye özel optimizasyon ayarları</string>
+    <string name="no_exceptions">Henüz istisna yok</string>
+    <string name="add_site">Site ekle</string>
+    <string name="saved">Kaydedildi</string>
     <string name="pref_theme">Tema</string>
     <string name="pref_force_dark">Siteleri koyulaştır</string>
     <string name="zoom_percent">%%%1$d</string>
@@ -253,9 +295,20 @@
     <string name="clear">Temizle</string>
     <string name="empty_history">Geçmiş boş</string>
     <string name="empty_bookmarks">Yer imi yok</string>
+    <string name="search_history">Geçmişte ara</string>
+    <string name="search_bookmarks">Yer imlerinde ara</string>
+    <string name="search_no_results">Sonuç bulunamadı</string>
+    <string name="history_today">Bugün</string>
+    <string name="history_yesterday">Dün</string>
     <string name="bookmark_added">Yer imi eklendi</string>
     <string name="bookmark_removed">Yer imi kaldırıldı</string>
     <string name="entry_delete">Sil</string>
+    <string name="entry_edit">Düzenle</string>
+    <string name="bookmark_edit_title">Yer imini düzenle</string>
+    <string name="bookmark_name_hint">Ad</string>
+    <string name="bookmark_url_hint">Adres</string>
+    <string name="bookmark_url_invalid">Geçersiz adres</string>
+    <string name="bookmark_url_exists">Bu adres başka bir yer iminde kayıtlı</string>
     <string name="bookmarks_bar">Yer imleri çubuğu</string>
     <string name="bookmarks_bar_all">Tüm yer imleri</string>
     <string name="bookmarks_bar_hide">Yer imleri çubuğunu gizle</string>
@@ -275,6 +328,15 @@
     <string name="page_crashed">Sayfa yine bellek yetersizliğinden kapandı. Yeniden denemek için yenile\'ye dokunun</string>
     <string name="page_renderer_crashed_reloaded">Sayfa çöktü, yeniden yükleniyor</string>
     <string name="page_renderer_crashed">Sayfa yine çöktü. Yeniden denemek için yenile\'ye dokunun</string>
+    <string name="load_error_offline">İnternet bağlantısı yok</string>
+    <string name="load_error_offline_message">Wi-Fi ya da mobil veriyi kontrol edin. Bağlantı gelince sayfa yenilenir.</string>
+    <string name="load_error_not_found">Site bulunamadı</string>
+    <string name="load_error_not_found_message">Sunucunun adresi bulunamadı. Adreste yazım hatası olabilir.</string>
+    <string name="load_error_connection">Bağlanılamadı</string>
+    <string name="load_error_connection_message">Site yanıt vermedi ya da bağlantı kesildi.</string>
+    <string name="load_error_generic">Sayfa açılamadı</string>
+    <string name="load_error_generic_message">Sayfa yüklenirken bir sorun oluştu.</string>
+    <string name="load_error_retry">Yeniden dene</string>
     <string name="ssl_error">%1$s sitesinin güvenlik sertifikası doğrulanamadı; sayfa açılmadı.</string>
     <string name="ssl_error_old_android">Bu Android sürümünün sertifika deposu eski olabilir.</string>
     <string name="site_info">Site bilgileri</string>
@@ -361,10 +423,14 @@
     <string name="download_state_paused">Duraklatıldı</string>
     <string name="download_state_canceled">İptal edildi</string>
     <string name="download_file_missing">Dosya artık yok</string>
+    <string name="download_blob_failed">Dosya sayfadan okunamadı</string>
+    <string name="download_page_closed">İndirme bitmeden sayfa kapandı ya da değişti</string>
+    <string name="download_storage_denied">Dosyayı kaydetmek için depolama izni gerekli</string>
     <string name="download_no_app">Bu dosyayı açabilecek uygulama yok</string>
     <string name="download_remove_from_list">Listeden kaldır</string>
     <string name="download_delete_file">Dosyayı sil</string>
     <string name="settings_downloads">İndirmeler</string>
+    <string name="settings_downloads_sum">İndirme yöneticisi, PDF dosyaları</string>
     <string name="pref_builtin_downloader">Orbit indirme yöneticisi</string>
     <string name="pref_builtin_downloader_sum">Birden çok bağlantıyla daha hızlı indirme, duraklatıp sürdürme. Kapatırsanız sistemin indirme yöneticisi kullanılır.</string>
     <string name="pref_download_connections">İndirme başına bağlantı</string>

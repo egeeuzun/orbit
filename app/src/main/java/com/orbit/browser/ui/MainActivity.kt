@@ -43,6 +43,9 @@ import com.orbit.browser.browser.DownloadHelper
 import com.orbit.browser.browser.FaviconStore
 import com.orbit.browser.browser.IncognitoProfiles
 import com.orbit.browser.browser.LinkTarget
+import com.orbit.browser.browser.LoadError
+import com.orbit.browser.browser.MainFrameUrl
+import com.orbit.browser.browser.NetworkReturn
 import com.orbit.browser.browser.OrbitWebView
 import com.orbit.browser.browser.OrbitWebViewClient
 import com.orbit.browser.browser.PageTranslator
@@ -54,6 +57,8 @@ import com.orbit.browser.data.BrowsingData
 import com.orbit.browser.data.Prefs
 import com.orbit.browser.databinding.ActivityMainBinding
 import com.orbit.browser.databinding.ActivityMainTopBinding
+import com.orbit.browser.databinding.ViewLoadErrorBinding
+import com.orbit.browser.download.LocalDownloads
 import com.orbit.browser.media.MediaKeepAliveService
 import com.orbit.browser.media.MediaPlaybackTracker
 import com.orbit.browser.util.UrlUtils
@@ -88,7 +93,10 @@ class MainActivity : AppCompatActivity(),
     private lateinit var adblock: AdblockService
     private lateinit var db: BrowserDb
     private lateinit var tabs: TabManager
-    private lateinit var suggestions: EntryAdapter
+    private lateinit var suggestions: SuggestionAdapter
+
+    /** Listede yalnızca "kopyaladığınız" satırı var; yazınca hemen kalkar. */
+    private var clipRowShown = false
 
     /** Tablet sekme şeridi; telefonda ve alt çubuklu düzende null kalır. */
     private var tabStrip: TabStrip? = null
@@ -518,6 +526,7 @@ class MainActivity : AppCompatActivity(),
     override fun onStop() {
         super.onStop()
         pdfPane?.setPaused(true)
+        networkReturn?.stop()
         // Uygulama tam olarak arka planda: süreç görev listesinde göründüğünde
         // sistem her an öldürebilir. Ses (radyo/video) çalıyor olabileceği için
         // hafif bir foreground bildirim ile süreç canlı tutulur. Kullanıcı
@@ -626,6 +635,7 @@ class MainActivity : AppCompatActivity(),
         sslSheet?.dismiss()
         appSheet?.dismiss()
         stopWaitingPdf()
+        networkReturn?.stop()
         pdfPane?.release()
         // Yeniden kurulan etkinlik inmiş kopyaları kullanır; çıkışta silinirler.
         tabs.tabs.forEach { if (isFinishing) it.pdf?.discard() else it.pdf?.cancelFetch() }
@@ -761,10 +771,9 @@ class MainActivity : AppCompatActivity(),
     private var isProgrammaticTextChange = false
 
     private fun setupUrlBar() {
-        suggestions = EntryAdapter(onClick = { entry ->
-            load(entry.url)
-            hideKeyboard()
-            hideSuggestions()
+        suggestions = SuggestionAdapter(onClick = ::openSuggestion, onFill = { text ->
+            binding.urlBar.setText(text)
+            binding.urlBar.setSelection(binding.urlBar.length())
         })
         binding.suggestions.layoutManager = LinearLayoutManager(this)
         binding.suggestions.adapter = suggestions
@@ -809,6 +818,7 @@ class MainActivity : AppCompatActivity(),
                 )
                 binding.urlBar.selectAll()
                 isProgrammaticTextChange = false
+                showClipSuggestion()
             } else {
                 hideSuggestions()
                 refreshChrome()
@@ -820,6 +830,7 @@ class MainActivity : AppCompatActivity(),
             val query = text?.toString().orEmpty()
             val currentUrl = tabs.current?.let { it.pdf?.url ?: it.pageUrl }.orEmpty()
             binding.urlBar.removeCallbacks(suggestRunnable)
+            if (clipRowShown) hideSuggestions()
             if (query.length < 2 || query == currentUrl) {
                 hideSuggestions()
             } else {
@@ -852,7 +863,10 @@ class MainActivity : AppCompatActivity(),
                 isLoading = false
                 refreshChromeNow()
             } else {
-                tabs.current?.let { tabs.reload(it) }
+                tabs.current?.let {
+                    it.autoRetriedUrl = null
+                    tabs.reload(it)
+                }
             }
         }
     }
@@ -892,15 +906,114 @@ class MainActivity : AppCompatActivity(),
         val query = binding.urlBar.text?.toString().orEmpty()
         if (query.length < 2) return
         val token = ++suggestToken
-        val showOnline = prefs.searchSuggestions
-        val engineUrl = prefs.searchEngine
-        db.suggestWithOnlineAsync(query, showOnline, engineUrl) { items ->
+        // Gizli sekmede tuş vuruşları arama motoruna gönderilmez.
+        val showOnline = prefs.searchSuggestions && tabs.current?.incognito != true
+        db.suggestWithOnlineAsync(query, showOnline, prefs.searchEngine) { local, online ->
             if (token != suggestToken || !binding.urlBar.hasFocus()) return@suggestWithOnlineAsync
-            suggestions.submit(items)
-            binding.suggestions.visibility =
-                if (items.isEmpty()) View.GONE else View.VISIBLE
-            bookmarksBar?.covered = items.isNotEmpty()
+            showSuggestions(buildSuggestions(query, local, online))
         }
+    }
+
+    /** Sıra: açık sekmeler, yer imleri ve geçmiş, çevrimiçi öneriler. */
+    private fun buildSuggestions(
+        query: String,
+        local: List<BrowserDb.Match>,
+        online: List<BrowserDb.Entry>
+    ): List<Suggestion> {
+        val current = tabs.current
+        val incognito = current?.incognito == true
+        // Gizli ve normal sekmeler birbirine hiç gösterilmez.
+        val open = tabs.tabs.asSequence()
+            .filter { it !== current && it.incognito == incognito && !it.showsHome }
+            .filter { it.shownTitle.contains(query, true) || it.shownUrl.contains(query, true) }
+            .take(MAX_TAB_SUGGESTIONS)
+            .toList()
+        val out = ArrayList<Suggestion>(MAX_SUGGESTIONS)
+        open.mapTo(out) {
+            Suggestion(
+                Suggestion.Type.TAB, UrlUtils.titleOrHost(it.shownTitle, it.shownUrl),
+                subtitle = getString(R.string.switch_to_tab, UrlUtils.forDisplay(it.shownUrl)), tab = it
+            )
+        }
+        val openUrls = open.mapTo(HashSet()) { it.shownUrl }
+        val rows = local.filter { it.entry.url !in openUrls }
+        rows.mapTo(out) {
+            val url = it.entry.url
+            Suggestion(
+                if (it.bookmark) Suggestion.Type.BOOKMARK else Suggestion.Type.HISTORY,
+                UrlUtils.titleOrHost(it.entry.title, url), url, UrlUtils.forDisplay(url), fill = url
+            )
+        }
+        for (entry in online) {
+            if (out.size >= MAX_SUGGESTIONS) break
+            if (rows.any { it.entry.title.equals(entry.title, ignoreCase = true) }) continue
+            out.add(Suggestion(Suggestion.Type.SEARCH, entry.title, entry.url, fill = entry.title))
+        }
+        return out
+    }
+
+    private fun showSuggestions(items: List<Suggestion>) {
+        suggestions.submit(items)
+        binding.suggestions.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        bookmarksBar?.covered = items.isNotEmpty()
+    }
+
+    private fun openSuggestion(item: Suggestion) {
+        when (item.type) {
+            Suggestion.Type.TAB -> {
+                val tab = item.tab?.takeIf { it in tabs.tabs } ?: return
+                hideKeyboard()
+                hideSuggestions()
+                tabs.select(tab)
+                refreshChromeNow()
+            }
+            Suggestion.Type.CLIP_LINK, Suggestion.Type.CLIP_TEXT -> openClipboard()
+            else -> load(item.url)
+        }
+    }
+
+    /**
+     * Odakta panodaki bağlantı ya da metin için tek satır. Yalnızca türe
+     * bakılır: içerik okunsaydı Android 12+ her odakta uyarı gösterirdi.
+     */
+    private fun showClipSuggestion() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        val description = try {
+            clipboard.primaryClipDescription
+        } catch (_: RuntimeException) {
+            null
+        } ?: return
+        if (!description.hasMimeType("text/*")) return
+        // Parola yöneticilerinin "hassas" işaretlediği içerik önerilmez.
+        if (android.os.Build.VERSION.SDK_INT >= 24 &&
+            description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        ) return
+        val link = description.hasMimeType("text/uri-list") ||
+            android.os.Build.VERSION.SDK_INT >= 31 &&
+            description.classificationStatus == android.content.ClipDescription.CLASSIFICATION_COMPLETE &&
+            description.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) > 0.5f
+        showSuggestions(
+            listOf(
+                if (link) Suggestion(Suggestion.Type.CLIP_LINK, getString(R.string.link_you_copied))
+                else Suggestion(Suggestion.Type.CLIP_TEXT, getString(R.string.text_you_copied))
+            )
+        )
+        clipRowShown = true
+    }
+
+    private fun openClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        // `coerceToText` content: adresini açıp okurdu; yalnız düz metin ya da adres alınır.
+        val item = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+        val text = (item?.text ?: item?.uri)?.toString()?.trim().orEmpty()
+        // Araya boşluk/denetim karakteri sokulmuş şema da yakalanır.
+        val bare = text.filterNot { it.isWhitespace() || it.isISOControl() }
+        if (text.isEmpty() || BLOCKED_CLIP_SCHEMES.any { bare.startsWith(it, ignoreCase = true) }) {
+            hideSuggestions()
+            toast(getString(R.string.clipboard_not_opened))
+            return
+        }
+        load(UrlUtils.normalizeOrSearch(text, prefs.searchEngine))
     }
 
     /** Geri/ileri düğmeleri çubukta mı (tablet genişliği), yoksa menüde mi (telefon)? */
@@ -1182,6 +1295,7 @@ class MainActivity : AppCompatActivity(),
         hideSuggestions()
         val list = web.copyBackForwardList()
         val target = list.getItemAtIndex(list.currentIndex + delta) ?: return
+        tab.loadError?.stale = true
         if (target.url == "about:blank") {
             tab.isHome = true
             tab.pageUrl = ""
@@ -1286,9 +1400,12 @@ class MainActivity : AppCompatActivity(),
 
     private fun hideSuggestions() {
         suggestToken++
+        clipRowShown = false
         binding.urlBar.removeCallbacks(suggestRunnable)
         if (binding.suggestions.visibility != View.GONE) {
             binding.suggestions.visibility = View.GONE
+            // Satırlar kapanan sekmeleri bellekte tutmasın.
+            suggestions.submit(emptyList())
         }
         bookmarksBar?.covered = false
     }
@@ -1409,7 +1526,80 @@ class MainActivity : AppCompatActivity(),
         updateBarBookmark(tab, home || pdf != null)
         updateSecurityIndicator(tab, home)
         updateDormantPage(tab, home || pdf != null)
+        updateLoadError(tab, home || pdf != null)
         updatePdfPane(tab)
+    }
+
+    /** Hata ekranı; ilk hatada kurulur. */
+    private var loadErrorView: ViewLoadErrorBinding? = null
+
+    private var networkReturn: NetworkReturn? = null
+
+    /** Geçerli sekmede ekranda duran hata; başlangıç ekranı ya da PDF örtüyorsa yok. */
+    private fun shownLoadError(tab: Tab?): LoadError? =
+        tab?.takeIf { it.isLive && !it.showsHome && it.pdf == null }?.loadError
+
+    private fun updateLoadError(tab: Tab?, covered: Boolean) {
+        val error = if (covered) null else shownLoadError(tab)
+        updateNetworkWatch()
+        if (error == null) {
+            val view = loadErrorView?.root ?: return
+            if (view.visibility == View.GONE) return
+            // Odak boşa düşerse sistem onu adres çubuğuna verebiliyor.
+            if (view.hasFocus()) tab?.webView?.let {
+                it.visibility = View.VISIBLE
+                it.requestFocus()
+            }
+            view.visibility = View.GONE
+            return
+        }
+        val view = loadErrorView ?: ViewLoadErrorBinding.inflate(layoutInflater, binding.webContainer, false).also {
+            loadErrorView = it
+            binding.webContainer.addView(it.root)
+            it.loadErrorRetry.setOnClickListener {
+                val current = tabs.current ?: return@setOnClickListener
+                current.autoRetriedUrl = null
+                tabs.reload(current)
+            }
+        }
+        val (title, message) = when (error.kind) {
+            LoadError.Kind.OFFLINE -> R.string.load_error_offline to R.string.load_error_offline_message
+            LoadError.Kind.NOT_FOUND -> R.string.load_error_not_found to R.string.load_error_not_found_message
+            LoadError.Kind.CONNECTION -> R.string.load_error_connection to R.string.load_error_connection_message
+            LoadError.Kind.GENERIC -> R.string.load_error_generic to R.string.load_error_generic_message
+        }
+        view.loadErrorTitle.setText(title)
+        view.loadErrorMessage.setText(message)
+        view.loadErrorCode.text = error.code
+        view.root.visibility = View.VISIBLE
+        // Uyanan sekmenin WebView'i ve yer tutucusu sonradan eklenmiş olabilir.
+        val container = binding.webContainer
+        if (container.getChildAt(container.childCount - 1) !== view.root) view.root.bringToFront()
+        // WebView gizlenmeden önce odak buraya alınır.
+        if (!binding.urlBar.hasFocus() && !view.root.hasFocus()) view.root.requestFocus()
+    }
+
+    /** Ağ yalnızca "bağlantı yok" ekranı görünürken ve etkinlik açıkken izlenir. */
+    private fun updateNetworkWatch() {
+        val tab = tabs.current
+        val error = shownLoadError(tab)
+        val wanted = foreground && error != null && error.kind == LoadError.Kind.OFFLINE &&
+            !MainFrameUrl.same(tab?.autoRetriedUrl, error.url)
+        if (!wanted) {
+            networkReturn?.stop()
+            return
+        }
+        val watcher = networkReturn ?: NetworkReturn(this) { reloadAfterNetworkReturn() }.also { networkReturn = it }
+        watcher.start()
+    }
+
+    private fun reloadAfterNetworkReturn() {
+        val tab = tabs.current ?: return
+        val error = shownLoadError(tab) ?: return
+        if (!foreground) return
+        tab.autoRetriedUrl = error.url
+        networkReturn?.stop()
+        tabs.reload(tab)
     }
 
     private var pdfPane: com.orbit.browser.pdf.PdfPane? = null
@@ -1422,7 +1612,7 @@ class MainActivity : AppCompatActivity(),
     private fun updatePdfPane(tab: Tab?) {
         val page = tab?.pdf
         // Alttaki sayfa PDF açıkken çizilmez ve erişilebilirlikte okunmaz.
-        val webVisibility = if (page == null) View.VISIBLE else View.INVISIBLE
+        val webVisibility = if (page == null && shownLoadError(tab) == null) View.VISIBLE else View.INVISIBLE
         tab?.webView?.let { if (it.visibility != webVisibility) it.visibility = webVisibility }
         val shown = pdfPane
         if (shown?.page !== page) dropPdfPane()
@@ -2365,7 +2555,9 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onPageFinished(tab: Tab) {
-        if (prefs.saveHistory && !tab.incognito && tab.sslError == null && UrlUtils.isHttp(tab.pageUrl)) {
+        val loaded = tab.sslError == null && tab.loadError == null
+        if (loaded) tab.autoRetriedUrl = null
+        if (prefs.saveHistory && !tab.incognito && loaded && UrlUtils.isHttp(tab.pageUrl)) {
             db.recordVisit(tab.pageUrl, tab.title)
         }
         // Oluşturucu ölürse sayfa bu durumdan (geçmiş + konum) geri gelir.
@@ -2415,6 +2607,12 @@ class MainActivity : AppCompatActivity(),
             }, tab, android.os.SystemClock.uptimeMillis() + delay)
         }
         return true
+    }
+
+    override fun onLoadError(tab: Tab) {
+        if (tab !== tabs.current) return
+        isLoading = false
+        refreshChrome()
     }
 
     override fun onBlockedCountChanged(tab: Tab) {
@@ -2604,6 +2802,8 @@ class MainActivity : AppCompatActivity(),
         // Gösterilen dosya cihazda; altındaki sayfanın kilidi ona ait değil.
         if (tab == null || home || tab.pdf != null) return null
         if (tab.sslError != null) return SiteInfoSheet.Security.CERT_ERROR
+        // Açılamayan adres için kilit gösterilmez.
+        if (tab.loadError != null) return null
         val url = tab.displayUrl()
         return when {
             com.orbit.browser.browser.SslExceptions.isUntrusted(url, tab.webView) ->
@@ -3071,6 +3271,10 @@ class MainActivity : AppCompatActivity(),
         source: com.orbit.browser.browser.OrbitWebView,
         referer: String? = source.url
     ) {
+        if (LocalDownloads.handles(url)) {
+            startLocalDownload(url, contentDisposition, mimeType, source)
+            return
+        }
         // Android 6–9: Orbit'in yöneticisi İndirilenler'e yazmak için izin ister;
         // verilmezse indirme sistem yöneticisine düşer.
         if (prefs.builtinDownloader && !com.orbit.browser.download.DownloadTarget.canWrite(this) &&
@@ -3096,6 +3300,37 @@ class MainActivity : AppCompatActivity(),
         // önceki sayfaya döner. WebView kendi geri çağrısında yok edilmesin
         // diye bir tur sonra.
         val tab = tabs.tabs.firstOrNull { it.webView === source } ?: return
+        binding.webContainer.post {
+            if (isFinishing) return@post
+            tabs.onDownloadStarted(tab)
+            refreshChromeNow()
+        }
+    }
+
+    /** `blob:` / `data:` indirmesi (bkz. [LocalDownloads]). */
+    private fun startLocalDownload(url: String, contentDisposition: String?, mimeType: String?, source: OrbitWebView) {
+        val tab = tabs.tabs.firstOrNull { it.webView === source }
+        // İndirme için açılmış boş sekmede blob yok; onu açan sayfada okunur.
+        val reader = if (source.committedUrl != null) source else tab?.opener?.webView ?: source
+        val job = LocalDownloads.prepare(this, reader, url, contentDisposition, mimeType) ?: return
+        val begin = {
+            if (!com.orbit.browser.download.DownloadTarget.canWrite(this)) {
+                job.fail(R.string.download_storage_denied)
+            } else job.start()?.let { item ->
+                openWhenDone(item, tab)
+                toast(getString(R.string.download_started))
+            }
+            Unit
+        }
+        if (!com.orbit.browser.download.DownloadTarget.canWrite(this) &&
+            android.os.Build.VERSION.SDK_INT in 23..28 &&
+            android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED
+        ) {
+            pendingDownload = begin
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else begin()
+        // Blob'un okunduğu sayfasız sekme kapatılmaz; okuma yarıda kalırdı.
+        if (tab == null || reader === source && source.committedUrl == null && url.startsWith("blob:")) return
         binding.webContainer.post {
             if (isFinishing) return@post
             tabs.onDownloadStarted(tab)
@@ -3270,6 +3505,11 @@ class MainActivity : AppCompatActivity(),
 
         /** Adres çubuğu önerileri için yazma duraksaması. */
         const val SUGGEST_DEBOUNCE_MS = 150L
+
+        private const val MAX_SUGGESTIONS = 8
+        private const val MAX_TAB_SUGGESTIONS = 2
+        /** Panodan bu adresler açılmaz: açık sayfada betik ya da yerel veri. */
+        private val BLOCKED_CLIP_SCHEMES = arrayOf("javascript:", "file:", "content:", "data:")
 
         /** Arka planda ses susunca sayfanın durdurulmasına kadar beklenen süre. */
         const val BACKGROUND_PAUSE_DELAY_MS = 20_000L

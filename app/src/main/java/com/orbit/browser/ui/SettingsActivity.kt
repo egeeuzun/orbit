@@ -1,32 +1,81 @@
 package com.orbit.browser.ui
 
+import android.content.Intent
 import android.os.Bundle
+import android.os.Parcelable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.ViewCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import com.orbit.browser.R
 import com.orbit.browser.adblock.AdblockService
 import com.orbit.browser.adblock.FilterLists
+import com.orbit.browser.data.BookmarkExport
+import com.orbit.browser.data.BrowserDb
 import com.orbit.browser.data.BrowsingData
 import com.orbit.browser.data.Prefs
 import com.orbit.browser.databinding.ActivitySettingsBinding
+import com.orbit.browser.databinding.RowHeaderBinding
+import com.orbit.browser.databinding.RowNoteBinding
 import com.orbit.browser.databinding.RowSettingBinding
+import com.orbit.browser.databinding.RowSwitchBinding
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Ayarlar. `androidx.preference` yerine düz görünümler kullanıldı: bir
  * tarayıcıya kütüphane ve açılış maliyeti eklemeye değmiyor.
+ *
+ * Ana sayfa kategori listesidir; kategori aynı activity içinde açılır. Satırlar
+ * veri olarak üretilip tek RecyclerView'da gösterilir: zayıf cihazda yalnızca
+ * görünen satırlar şişirilir, değişiklikte yalnızca etkilenen satır yenilenir.
  */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: Prefs
     private lateinit var adblock: AdblockService
+    private lateinit var layoutManager: LinearLayoutManager
+    // Anahtar çevrilince bağlı satırlar (indirme bağlantısı, turbo alt ayarları, motor durumu) da güncellenir.
+    private val adapter: SettingsAdapter = SettingsAdapter { refresh() }
+
+    /** null: kategori listesi. */
+    private var page: Page? = null
+    private var query = ""
+    /** Kategoriden dönünce ana liste aynı yerde dursun. */
+    private var mainScroll: Parcelable? = null
+
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = goUp()
+    }
+
+    private enum class Page(val title: Int, val summary: Int, val icon: Int) {
+        GENERAL(R.string.settings_general, R.string.settings_general_sum, R.drawable.ic_settings),
+        APPEARANCE(R.string.settings_appearance, R.string.settings_appearance_sum, R.drawable.ic_palette),
+        BLOCKING(R.string.settings_blocking, R.string.settings_blocking_sum, R.drawable.ic_shield),
+        PRIVACY(R.string.settings_privacy, R.string.settings_privacy_sum, R.drawable.ic_lock),
+        DOWNLOADS(R.string.settings_downloads, R.string.settings_downloads_sum, R.drawable.ic_download),
+        PERFORMANCE(R.string.settings_performance, R.string.settings_performance_sum, R.drawable.ic_speed),
+        DATA(R.string.settings_data, R.string.settings_data_sum, R.drawable.ic_bookmarks),
+        ABOUT(R.string.settings_about, R.string.pref_about_orbit_sum, R.drawable.ic_info_outline)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,28 +83,98 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(binding.root)
         // Android 15+ kenardan kenara: araç çubuğu durum çubuğunun altına binmesin.
         SystemBars.fitContent(this)
-        setupSystemBars()
 
         prefs = Prefs(this)
         adblock = AdblockService.get(this)
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.settingsContainer.limitContentWidth()
+        binding.toolbar.setNavigationOnClickListener { if (page == null) finish() else goUp() }
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
-        build()
+        binding.searchBox.limitContentWidth()
+        layoutManager = LinearLayoutManager(this)
+        binding.settingsList.layoutManager = layoutManager
+        binding.settingsList.setHasFixedSize(true)
+        binding.settingsList.itemAnimator = null
+        binding.settingsList.adapter = adapter
+        binding.settingsList.limitContentWidth()
+
+        page = savedInstanceState?.getString(STATE_PAGE)?.let { name -> Page.values().firstOrNull { it.name == name } }
+        @Suppress("DEPRECATION")
+        mainScroll = savedInstanceState?.getParcelable(STATE_MAIN_SCROLL)
+
+        // Döndürme/yeniden yaratmada EditText metnini kendi geri yükler; izleyici yakalar.
+        binding.searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val next = s?.toString()?.trim().orEmpty()
+                if (next == query) return
+                query = next
+                show()
+                // Geri yükleme sırasında (henüz düzen yokken) kaydırma konumu ezilmesin.
+                if (binding.settingsList.isLaidOut) layoutManager.scrollToPosition(0)
+            }
+        })
+
+        show()
     }
 
-    private fun setupSystemBars() {
-        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !isNight
-        controller.isAppearanceLightNavigationBars = !isNight
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PAGE, page?.name)
+        outState.putParcelable(STATE_MAIN_SCROLL, mainScroll)
+    }
+
+    // ------------------------------------------------------------------ gezinme
+
+    private fun openPage(target: Page) {
+        if (target == Page.ABOUT) {
+            // Tek satırlık bir sayfa açmak yerine doğrudan Hakkında.
+            openAbout()
+            return
+        }
+        mainScroll = layoutManager.onSaveInstanceState()
+        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        binding.searchInput.clearFocus()
+        page = target
+        show()
+        layoutManager.scrollToPosition(0)
+    }
+
+    private fun goUp() {
+        if (page == null) {
+            binding.searchInput.setText("")
+            return
+        }
+        page = null
+        show()
+        mainScroll?.let { layoutManager.onRestoreInstanceState(it) } ?: layoutManager.scrollToPosition(0)
+    }
+
+    /** Sayfa ya da arama değişti: liste baştan bağlanır. */
+    private fun show() {
+        val current = page
+        supportActionBar?.title = getString(current?.title ?: R.string.settings)
+        binding.searchBox.visibility = if (current == null) View.VISIBLE else View.GONE
+        backCallback.isEnabled = current != null || query.isNotEmpty()
+        adapter.replace(currentRows())
+    }
+
+    /** Bir ayar değişti: yalnızca farklılaşan satırlar yenilenir. */
+    private fun refresh() {
+        adapter.update(currentRows())
+    }
+
+    private fun currentRows(): List<SettingsRow> {
+        page?.let { return pageRows(it) }
+        return if (query.isEmpty()) categoryRows() else searchRows(query)
     }
 
     private val homeBackgroundPicker = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+        ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         val app = applicationContext
@@ -64,7 +183,7 @@ class SettingsActivity : AppCompatActivity() {
             runOnUiThread {
                 if (ok) {
                     prefs.homeBackgroundStamp = System.currentTimeMillis()
-                    if (!isFinishing) build()
+                    if (!isFinishing) refresh()
                 } else {
                     toast(getString(R.string.home_background_failed))
                 }
@@ -74,7 +193,7 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Chrome/Firefox dışa aktarım dosyası: biçim içerikten anlaşılır ([BrowserImport]). */
     private val importPicker = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         val progress = AlertDialog.Builder(this)
@@ -120,6 +239,39 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    private val exportPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val app = applicationContext
+        Thread({
+            val result = runCatching { BookmarkExport.export(app, uri) }
+            runOnUiThread {
+                val count = result.getOrNull()
+                val message = when (count) {
+                    null -> app.getString(R.string.export_failed)
+                    0 -> app.getString(R.string.export_empty)
+                    else -> app.resources.getQuantityString(R.plurals.export_done, count, count)
+                }
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+            }
+        }, "bookmark-export").start()
+    }
+
+    private fun exportBookmarks() {
+        // Yer imi yokken seçiciyi hiç açma: boş bir dosya bırakmasın.
+        BrowserDb.get(this).bookmarksAsync(1) { first ->
+            if (isFinishing || isDestroyed) return@bookmarksAsync
+            if (first.isEmpty()) {
+                toast(getString(R.string.export_empty))
+                return@bookmarksAsync
+            }
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            runCatching { exportPicker.launch("orbit-bookmarks-$date.html") }
+                .onFailure { toast(getString(R.string.export_failed)) }
+        }
+    }
+
     private fun chooseHomeBackground() {
         if (prefs.homeBackgroundStamp == 0L) {
             homeBackgroundPicker.launch("image/*")
@@ -137,259 +289,226 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     com.orbit.browser.data.HomeBackground.clear(this)
                     prefs.homeBackgroundStamp = 0L
-                    build()
+                    refresh()
                 }
             }
             .show()
     }
 
-    private fun build() {
-        val c = binding.settingsContainer
-        c.removeAllViews()
+    // ------------------------------------------------------------------ satırlar
 
-        header(R.string.settings_general)
-        action(getString(R.string.search_engine), currentSearchName()) { chooseSearchEngine() }
-        switch(
-            getString(R.string.pref_search_suggestions),
-            getString(R.string.pref_search_suggestions_sum),
-            prefs.searchSuggestions
-        ) { prefs.searchSuggestions = it }
-        action(getString(R.string.home_page), homePageSummary()) { editHomePage() }
-        action(getString(R.string.pref_app_links), appLinkSummary()) { chooseAppLinks() }
-        action(
-            getString(R.string.pref_home_background),
-            getString(if (prefs.homeBackgroundStamp != 0L) R.string.home_background_custom else R.string.home_background_none)
-        ) { chooseHomeBackground() }
-        action(getString(R.string.pref_import), getString(R.string.pref_import_sum)) { chooseImportFile() }
-        switch(
-            getString(R.string.pref_restore_tabs),
-            getString(R.string.pref_restore_tabs_sum),
-            prefs.restoreTabs
-        ) {
+    private fun categoryRows(): List<SettingsRow> = Page.values().map { p ->
+        val summary = if (p == Page.ABOUT) {
+            getString(p.summary, com.orbit.browser.BuildConfig.VERSION_NAME)
+        } else {
+            getString(p.summary)
+        }
+        SettingsRow.Action(p.title, getString(p.title), summary, p.icon).also { it.run = { openPage(p) } }
+    }
+
+    /** Arama ayrı bir dizin tutmaz: kategori sayfalarının satırlarını süzer. */
+    private fun searchRows(text: String): List<SettingsRow> {
+        val needle = fold(text)
+        val out = ArrayList<SettingsRow>()
+        for (p in Page.values()) {
+            val hits = pageRows(p).filter { row ->
+                when (row) {
+                    is SettingsRow.Action -> matches(needle, row.title, row.summary)
+                    is SettingsRow.Toggle -> matches(needle, row.title, row.summary)
+                    else -> false
+                }
+            }
+            if (hits.isEmpty()) continue
+            out.add(header(p.title))
+            out.addAll(hits)
+        }
+        if (out.isEmpty()) out.add(SettingsRow.Note(R.string.settings_search_empty, getString(R.string.settings_search_empty), false))
+        return out
+    }
+
+    private fun matches(needle: String, title: String, summary: String?) =
+        fold(title).contains(needle) || (summary != null && fold(summary).contains(needle))
+
+    /**
+     * Türkçe noktalı/noktasız i: "İndirme", "indirme" ve "INDIRME" aynı sayılsın.
+     * Yerel ayara bağlı küçültme, İngilizce metindeki "I"yı kaçırırdı.
+     */
+    private fun fold(s: String): String =
+        s.replace('İ', 'i').replace('I', 'i').replace('ı', 'i').lowercase(Locale.ROOT).replace("\u0307", "")
+
+    private fun header(title: Int) = SettingsRow.Header(title, getString(title))
+
+    private fun action(
+        title: Int,
+        summary: String? = null,
+        danger: Boolean = false,
+        run: (() -> Unit)?
+    ) = SettingsRow.Action(title, getString(title), summary, 0, danger).also { it.run = run }
+
+    private fun toggle(
+        title: Int,
+        summary: Int,
+        value: Boolean,
+        indent: Boolean = false,
+        set: (Boolean) -> Unit
+    ) = SettingsRow.Toggle(title, getString(title), if (summary == 0) null else getString(summary), value, indent)
+        .also { it.set = set }
+
+    private fun pageRows(p: Page): List<SettingsRow> {
+        val rows = ArrayList<SettingsRow>()
+        when (p) {
+            Page.GENERAL -> generalRows(rows)
+            Page.APPEARANCE -> appearanceRows(rows)
+            Page.BLOCKING -> blockingRows(rows)
+            Page.PRIVACY -> privacyRows(rows)
+            Page.DOWNLOADS -> downloadRows(rows)
+            Page.PERFORMANCE -> performanceRows(rows)
+            Page.DATA -> dataRows(rows)
+            Page.ABOUT -> rows.add(action(R.string.pref_about_orbit,
+                getString(R.string.pref_about_orbit_sum, com.orbit.browser.BuildConfig.VERSION_NAME)) { openAbout() })
+        }
+        return rows
+    }
+
+    private fun generalRows(rows: MutableList<SettingsRow>) {
+        rows.add(action(R.string.search_engine, currentSearchName()) { chooseSearchEngine() })
+        rows.add(toggle(R.string.pref_search_suggestions, R.string.pref_search_suggestions_sum,
+            prefs.searchSuggestions) { prefs.searchSuggestions = it })
+        rows.add(action(R.string.home_page, homePageSummary()) { editHomePage() })
+        rows.add(action(R.string.pref_app_links, appLinkSummary()) { chooseAppLinks() })
+        rows.add(toggle(R.string.pref_restore_tabs, R.string.pref_restore_tabs_sum, prefs.restoreTabs) {
             // Diskteki oturum burada silinmez: süreç ölümünde ayardan
             // bağımsız gerekir; bilerek çıkışta onDestroy siler.
             prefs.restoreTabs = it
-        }
+        })
+    }
 
-        header(R.string.settings_blocking)
-        switch(
-            getString(R.string.pref_adblock), getString(R.string.pref_adblock_sum),
-            prefs.adBlockEnabled
-        ) {
-            prefs.adBlockEnabled = it
-            // Kapalıyken açılan uygulamada motor hiç yüklenmemiştir.
-            if (it) adblock.start()
-        }
-        action(getString(R.string.pref_block_level), blockLevelSummary()) { chooseBlockLevel() }
-        switch(
-            getString(R.string.pref_cosmetic), getString(R.string.pref_cosmetic_sum),
-            prefs.cosmeticFiltering
-        ) { prefs.cosmeticFiltering = it }
-        switch(
-            getString(R.string.pref_generic_cosmetic),
-            getString(R.string.pref_generic_cosmetic_sum),
-            prefs.genericCosmetic
-        ) { prefs.genericCosmetic = it }
-        action(getString(R.string.pref_filter_lists), listSummary()) { chooseLists() }
-        action(getString(R.string.pref_update_lists), updateSummary()) { updateLists() }
-        action(
-            getString(R.string.pref_custom_rules),
-            getString(R.string.pref_custom_rules_sum)
-        ) { editCustomRules() }
-        action(
-            getString(R.string.pref_custom_urls),
-            customUrlsSummary()
-        ) { editCustomFilterUrls() }
-
-        header(R.string.settings_privacy)
-        switch(getString(R.string.pref_js), null, prefs.javaScriptEnabled) {
-            prefs.javaScriptEnabled = it
-        }
-        switch(getString(R.string.pref_3p_cookies), null, prefs.blockThirdPartyCookies) {
-            prefs.blockThirdPartyCookies = it
-        }
-        switch(getString(R.string.pref_dnt), null, prefs.doNotTrack) { prefs.doNotTrack = it }
-        switch(
-            getString(R.string.pref_webrtc), getString(R.string.pref_webrtc_sum),
-            prefs.blockWebRtc
-        ) { prefs.blockWebRtc = it }
-        switch(
-            getString(R.string.pref_safe_browsing), getString(R.string.pref_safe_browsing_sum),
-            prefs.safeBrowsing
-        ) { prefs.safeBrowsing = it }
-        switch(getString(R.string.pref_history), null, prefs.saveHistory) { prefs.saveHistory = it }
-        switch(getString(R.string.pref_clear_exit), null, prefs.clearOnExit) {
-            prefs.clearOnExit = it
-        }
-        action(getString(R.string.pref_site_data), getString(R.string.pref_site_data_sum)) {
-            startActivity(android.content.Intent(this, SiteDataActivity::class.java))
-        }
-        action(getString(R.string.pref_clear_now), null) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.clear_data_title)
-                .setMessage(R.string.clear_data_message)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.clear) { _, _ ->
-                    BrowsingData.clear(this)
-                    toast(getString(R.string.data_cleared))
-                }
-                .show()
-        }
-
-        header(R.string.settings_downloads)
-        switch(
-            getString(R.string.pref_builtin_downloader), getString(R.string.pref_builtin_downloader_sum),
-            prefs.builtinDownloader
-        ) { prefs.builtinDownloader = it; build() }
-        if (prefs.builtinDownloader) {
-            action(
-                getString(R.string.pref_download_connections),
-                prefs.downloadConnections.toString()
-            ) { chooseDownloadConnections() }
-        }
-        switch(
-            getString(R.string.pref_open_pdf), getString(R.string.pref_open_pdf_sum), prefs.openPdf
-        ) { prefs.openPdf = it }
-        action(getString(R.string.downloads_title), null) {
-            startActivity(android.content.Intent(this, DownloadsActivity::class.java))
-        }
-
-        header(R.string.settings_performance)
-        action(getString(R.string.pref_live_tabs), liveTabsSummary()) {
-            chooseLiveTabs()
-        }
-        switch(
-            getString(R.string.pref_block_images), getString(R.string.pref_block_images_sum),
-            prefs.blockImages
-        ) { prefs.blockImages = it }
-        switch(
-            getString(R.string.pref_optimizations), getString(R.string.pref_optimizations_sum),
-            prefs.optimizations
-        ) { prefs.optimizations = it }
-        switch(
-            getString(R.string.pref_turbo_gpu), getString(R.string.pref_turbo_gpu_sum),
-            prefs.gpuEase
-        ) { prefs.gpuEase = it }
-        warning(getString(R.string.pref_turbo_warning))
-        val turboRows = mutableListOf<RowSettingBinding>()
-        turboRows += switch(
-            getString(R.string.pref_turbo_content_vis), null, prefs.turboContentVis
-        ) { prefs.turboContentVis = it }
-        turboRows += switch(
-            getString(R.string.pref_turbo_no_anim), null, prefs.turboNoAnim
-        ) { prefs.turboNoAnim = it }
-        turboRows += switch(
-            getString(R.string.pref_turbo_lib_cache), null, prefs.turboLibCache
-        ) { prefs.turboLibCache = it }
-        switch(getString(R.string.pref_turbo), null, prefs.turboPack) {
-            prefs.turboPack = it
-            turboRows.forEach { r -> r.root.visibility = if (it) View.VISIBLE else View.GONE }
-        }
-        if (!prefs.turboPack) turboRows.forEach { r -> r.root.visibility = View.GONE }
-        action(
-            getString(R.string.pref_site_exceptions), getString(R.string.pref_site_exceptions_sum)
-        ) { chooseSiteExceptions() }
-
-        header(R.string.settings_appearance)
-        action(getString(R.string.pref_theme), themeName()) { chooseTheme() }
-        switch(getString(R.string.pref_force_dark), null, prefs.forceDarkWeb) {
-            prefs.forceDarkWeb = it
-        }
-        action(getString(R.string.pref_url_bar), urlBarPositionSummary()) { chooseUrlBarPosition() }
+    private fun appearanceRows(rows: MutableList<SettingsRow>) {
+        rows.add(action(R.string.pref_theme, themeName()) { chooseTheme() })
+        rows.add(toggle(R.string.pref_force_dark, 0, prefs.forceDarkWeb) { prefs.forceDarkWeb = it })
+        rows.add(action(R.string.pref_url_bar, urlBarPositionSummary()) { chooseUrlBarPosition() })
         // Çubuk yalnız tablet düzeninde var; telefonda ayarı da gösterilmez.
         if (resources.configuration.smallestScreenWidthDp >= Prefs.TABLET_SW_THRESHOLD_DP) {
-            switch(
-                getString(R.string.bookmarks_bar), getString(R.string.pref_bookmarks_bar_sum),
-                prefs.bookmarksBar
-            ) { prefs.bookmarksBar = it }
+            rows.add(toggle(R.string.bookmarks_bar, R.string.pref_bookmarks_bar_sum, prefs.bookmarksBar) {
+                prefs.bookmarksBar = it
+            })
         }
-        action(getString(R.string.pref_reset_shortcuts), getString(R.string.pref_reset_shortcuts_sum)) {
+        rows.add(header(R.string.settings_group_home))
+        rows.add(action(
+            R.string.pref_home_background,
+            getString(if (prefs.homeBackgroundStamp != 0L) R.string.home_background_custom else R.string.home_background_none)
+        ) { chooseHomeBackground() })
+        rows.add(action(R.string.pref_reset_shortcuts, getString(R.string.pref_reset_shortcuts_sum)) {
             // Izgarayı elle düzenlerken çıkmaza girilmesin: kaldırılan
             // kısayollar buradan geri gelir.
             prefs.resetHomeShortcuts()
-            Toast.makeText(this, R.string.shortcuts_reset_done, Toast.LENGTH_SHORT).show()
+            toast(getString(R.string.shortcuts_reset_done))
+        })
+    }
+
+    private fun blockingRows(rows: MutableList<SettingsRow>) {
+        rows.add(toggle(R.string.pref_adblock, R.string.pref_adblock_sum, prefs.adBlockEnabled) {
+            prefs.adBlockEnabled = it
+            // Kapalıyken açılan uygulamada motor hiç yüklenmemiştir.
+            if (it) adblock.start()
+        })
+        rows.add(action(R.string.pref_block_level, blockLevelSummary()) { chooseBlockLevel() })
+        rows.add(toggle(R.string.pref_cosmetic, R.string.pref_cosmetic_sum, prefs.cosmeticFiltering) {
+            prefs.cosmeticFiltering = it
+        })
+        rows.add(toggle(R.string.pref_generic_cosmetic, R.string.pref_generic_cosmetic_sum, prefs.genericCosmetic) {
+            prefs.genericCosmetic = it
+        })
+        rows.add(header(R.string.settings_group_lists))
+        rows.add(action(R.string.pref_filter_lists, listSummary()) { chooseLists() })
+        rows.add(action(R.string.pref_update_lists, updateSummary()) { updateLists() })
+        rows.add(action(R.string.pref_custom_rules, getString(R.string.pref_custom_rules_sum)) { editCustomRules() })
+        rows.add(action(R.string.pref_custom_urls, customUrlsSummary()) { editCustomFilterUrls() })
+        rows.add(SettingsRow.Divider)
+        // Motor durumu: tıklanmayan bilgi satırı.
+        rows.add(action(R.string.pref_engine_status, engineSummary(), run = null))
+    }
+
+    private fun privacyRows(rows: MutableList<SettingsRow>) {
+        rows.add(header(R.string.settings_group_web))
+        rows.add(toggle(R.string.pref_3p_cookies, 0, prefs.blockThirdPartyCookies) { prefs.blockThirdPartyCookies = it })
+        rows.add(toggle(R.string.pref_dnt, 0, prefs.doNotTrack) { prefs.doNotTrack = it })
+        rows.add(toggle(R.string.pref_webrtc, R.string.pref_webrtc_sum, prefs.blockWebRtc) { prefs.blockWebRtc = it })
+        rows.add(toggle(R.string.pref_safe_browsing, R.string.pref_safe_browsing_sum, prefs.safeBrowsing) {
+            prefs.safeBrowsing = it
+        })
+        rows.add(toggle(R.string.pref_js, 0, prefs.javaScriptEnabled) { prefs.javaScriptEnabled = it })
+        rows.add(header(R.string.settings_group_history))
+        rows.add(toggle(R.string.pref_history, 0, prefs.saveHistory) { prefs.saveHistory = it })
+        rows.add(toggle(R.string.pref_clear_exit, 0, prefs.clearOnExit) { prefs.clearOnExit = it })
+        rows.add(action(R.string.pref_site_data, getString(R.string.pref_site_data_sum)) {
+            startActivity(Intent(this, SiteDataActivity::class.java))
+        })
+        // Geri alınamayan işlem diğerlerinden ayrı dursun.
+        rows.add(SettingsRow.Divider)
+        rows.add(action(R.string.pref_clear_now, danger = true) { confirmClearData() })
+    }
+
+    private fun downloadRows(rows: MutableList<SettingsRow>) {
+        rows.add(toggle(R.string.pref_builtin_downloader, R.string.pref_builtin_downloader_sum,
+            prefs.builtinDownloader) { prefs.builtinDownloader = it })
+        if (prefs.builtinDownloader) {
+            rows.add(action(R.string.pref_download_connections, prefs.downloadConnections.toString()) {
+                chooseDownloadConnections()
+            })
         }
-
-        header(R.string.settings_about)
-        action(getString(R.string.pref_about_orbit), getString(R.string.pref_about_orbit_sum, com.orbit.browser.BuildConfig.VERSION_NAME)) {
-            startActivity(android.content.Intent(this, AboutActivity::class.java))
-        }
-
-        // Motor durumu, en altta bilgi satırı olarak.
-        action(getString(R.string.app_name), engineSummary(), null)
+        rows.add(toggle(R.string.pref_open_pdf, R.string.pref_open_pdf_sum, prefs.openPdf) { prefs.openPdf = it })
+        rows.add(action(R.string.downloads_title) { startActivity(Intent(this, DownloadsActivity::class.java)) })
     }
 
-    // ------------------------------------------------------------------ satırlar
-
-    private fun header(textRes: Int) {
-        val tv = LayoutInflater.from(this)
-            .inflate(R.layout.row_header, binding.settingsContainer, false) as android.widget.TextView
-        tv.setText(textRes)
-        binding.settingsContainer.addView(tv)
-    }
-
-    private fun row(): RowSettingBinding =
-        RowSettingBinding.inflate(layoutInflater, binding.settingsContainer, false)
-
-    private fun action(title: String, summary: String?, onClick: (() -> Unit)?): RowSettingBinding {
-        val r = row()
-        r.rowTitle.text = title
-        bindSummary(r, summary)
-        if (onClick != null) {
-            r.root.setOnClickListener { onClick() }
-        } else {
-            r.root.isClickable = false
-        }
-        binding.settingsContainer.addView(r.root)
-        return r
-    }
-
-    private fun switch(
-        title: String,
-        summary: String?,
-        value: Boolean,
-        onChange: (Boolean) -> Unit
-    ): RowSettingBinding {
-        val r = row()
-        r.rowTitle.text = title
-        bindSummary(r, summary)
-        r.rowSwitch.visibility = View.VISIBLE
-        r.rowSwitch.isChecked = value
-        r.root.setOnClickListener {
-            val next = !r.rowSwitch.isChecked
-            r.rowSwitch.isChecked = next
-            onChange(next)
-            onSettingChanged(title)
-        }
-        binding.settingsContainer.addView(r.root)
-        return r
-    }
-
-    private fun warning(text: String) {
-        val tv = LayoutInflater.from(this)
-            .inflate(R.layout.row_header, binding.settingsContainer, false) as android.widget.TextView
-        tv.text = text
-        tv.setTextColor(android.graphics.Color.rgb(200, 60, 50))
-        tv.textSize = 13f
-        tv.setPadding(tv.paddingLeft, (tv.paddingTop * 1.4f).toInt(), tv.paddingRight, tv.paddingBottom)
-        binding.settingsContainer.addView(tv)
-    }
-
-    private fun bindSummary(r: RowSettingBinding, summary: String?) {
-        if (summary.isNullOrEmpty()) {
-            r.rowSummary.visibility = View.GONE
-        } else {
-            r.rowSummary.visibility = View.VISIBLE
-            r.rowSummary.text = summary
+    private fun performanceRows(rows: MutableList<SettingsRow>) {
+        rows.add(action(R.string.pref_live_tabs, liveTabsSummary()) { chooseLiveTabs() })
+        rows.add(toggle(R.string.pref_block_images, R.string.pref_block_images_sum, prefs.blockImages) {
+            prefs.blockImages = it
+        })
+        rows.add(toggle(R.string.pref_optimizations, R.string.pref_optimizations_sum, prefs.optimizations) {
+            prefs.optimizations = it
+        })
+        rows.add(toggle(R.string.pref_turbo_gpu, R.string.pref_turbo_gpu_sum, prefs.gpuEase) { prefs.gpuEase = it })
+        rows.add(action(R.string.pref_site_exceptions, getString(R.string.pref_site_exceptions_sum)) {
+            chooseSiteExceptions()
+        })
+        rows.add(header(R.string.settings_group_turbo))
+        rows.add(SettingsRow.Note(R.string.pref_turbo_warning, getString(R.string.pref_turbo_warning), true))
+        rows.add(toggle(R.string.pref_turbo, 0, prefs.turboPack) { prefs.turboPack = it })
+        if (prefs.turboPack) {
+            rows.add(toggle(R.string.pref_turbo_content_vis, 0, prefs.turboContentVis, indent = true) {
+                prefs.turboContentVis = it
+            })
+            rows.add(toggle(R.string.pref_turbo_no_anim, 0, prefs.turboNoAnim, indent = true) {
+                prefs.turboNoAnim = it
+            })
+            rows.add(toggle(R.string.pref_turbo_lib_cache, 0, prefs.turboLibCache, indent = true) {
+                prefs.turboLibCache = it
+            })
         }
     }
 
-    /** Engellemeyi etkileyen ayarlarda motorun yeniden derlenmesi gerekir. */
-    private fun onSettingChanged(title: String) {
-        if (title == getString(R.string.pref_adblock)) build()
+    private fun dataRows(rows: MutableList<SettingsRow>) {
+        rows.add(action(R.string.pref_import, getString(R.string.pref_import_sum)) { chooseImportFile() })
+        rows.add(action(R.string.pref_export, getString(R.string.pref_export_sum)) { exportBookmarks() })
     }
 
     // ------------------------------------------------------------------ eylemler
+
+    private fun openAbout() = startActivity(Intent(this, AboutActivity::class.java))
+
+    private fun confirmClearData() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.clear_data_title)
+            .setMessage(R.string.clear_data_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.clear) { _, _ ->
+                BrowsingData.clear(this)
+                toast(getString(R.string.data_cleared))
+            }
+            .show()
+    }
 
     private fun currentSearchName(): String =
         Prefs.SEARCH_ENGINES.entries.firstOrNull { it.value == prefs.searchEngine }?.key
@@ -404,7 +523,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(names, checked) { dialog, which ->
                 prefs.searchEngine = values[which]
                 dialog.dismiss()
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -430,7 +549,7 @@ class SettingsActivity : AppCompatActivity() {
             ) { dialog, which ->
                 prefs.appLinkMode = appLinkModes[which].first
                 dialog.dismiss()
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
         // "Bu site için hatırla" ile kaydedilen seçimler buradan sıfırlanır.
@@ -463,7 +582,7 @@ class SettingsActivity : AppCompatActivity() {
             .setView(pad(input))
             .setPositiveButton(R.string.save) { _, _ ->
                 prefs.homePage = input.text.toString().trim().ifEmpty { Prefs.HOME_URL }
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -489,7 +608,7 @@ class SettingsActivity : AppCompatActivity() {
                 val next = HashSet<String>()
                 catalog.forEachIndexed { i, list -> if (checked[i]) next.add(list.id) }
                 prefs.enabledLists = next
-                build()
+                refresh()
                 updateLists()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -513,7 +632,7 @@ class SettingsActivity : AppCompatActivity() {
             // İndirme sürerken ekran kapatılmış olabilir.
             if (isFinishing || isDestroyed) return@refresh
             toast(getString(if (ok) R.string.lists_updated else R.string.lists_update_failed))
-            build()
+            refresh()
         }
     }
 
@@ -645,7 +764,7 @@ class SettingsActivity : AppCompatActivity() {
                     .filter { it.startsWith("http://") || it.startsWith("https://") }
                     .toSet()
                 prefs.customFilterUrls = urls
-                build()
+                refresh()
                 updateLists()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -665,7 +784,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options, values.indexOf(prefs.blockingLevel).coerceAtLeast(0)) { dialog, which ->
                 prefs.blockingLevel = values[which]
                 dialog.dismiss()
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -678,7 +797,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options, options.indexOf(prefs.downloadConnections.toString()).coerceAtLeast(0)) { d, which ->
                 prefs.downloadConnections = options[which].toInt()
                 d.dismiss()
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -707,7 +826,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 prefs.liveTabSetting = values[which]
                 dialog.dismiss()
-                build()
+                refresh()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -738,7 +857,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options, checked) { dialog, which ->
                 prefs.urlBarPosition = values[which]
                 dialog.dismiss()
-                build()
+                refresh()
                 // MainActivity onResume'da farkı yakalayıp yeniden yaratılır.
             }
             .setNegativeButton(R.string.cancel, null)
@@ -791,4 +910,182 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        const val STATE_PAGE = "page"
+        const val STATE_MAIN_SCROLL = "mainScroll"
+    }
+}
+
+/**
+ * Listenin bir satırı. Tıklama işlevleri kurucu dışında: eşitlik yalnızca
+ * görünen içeriğe baksın ki DiffUtil değişmeyen satırı yeniden bağlamasın.
+ * [key] başlığın kaynak kimliğidir.
+ */
+private sealed class SettingsRow {
+    abstract val key: Int
+
+    data class Action(
+        override val key: Int,
+        val title: String,
+        val summary: String?,
+        val icon: Int = 0,
+        val danger: Boolean = false
+    ) : SettingsRow() {
+        var run: (() -> Unit)? = null
+    }
+
+    data class Toggle(
+        override val key: Int,
+        val title: String,
+        val summary: String?,
+        val checked: Boolean,
+        val indent: Boolean
+    ) : SettingsRow() {
+        lateinit var set: (Boolean) -> Unit
+    }
+
+    data class Header(override val key: Int, val title: String) : SettingsRow()
+
+    data class Note(override val key: Int, val text: String, val warning: Boolean) : SettingsRow()
+
+    object Divider : SettingsRow() {
+        override val key = 0
+    }
+}
+
+/**
+ * Tıklama dinleyicisi bir kez bağlanır ve satırı tıklama anındaki konumdan
+ * okur; [update] sonrası yeni işlevler kendiliğinden geçerli olur.
+ */
+private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    private var rows: List<SettingsRow> = emptyList()
+
+    fun replace(next: List<SettingsRow>) {
+        rows = next
+        notifyDataSetChanged()
+    }
+
+    fun update(next: List<SettingsRow>) {
+        val old = rows
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = next.size
+            override fun areItemsTheSame(o: Int, n: Int) =
+                old[o].javaClass == next[n].javaClass && old[o].key == next[n].key
+            override fun areContentsTheSame(o: Int, n: Int) = old[o] == next[n]
+        }, false)
+        rows = next
+        diff.dispatchUpdatesTo(this)
+    }
+
+    private class ActionHolder(val b: RowSettingBinding) : RecyclerView.ViewHolder(b.root) {
+        val titleColors = b.rowTitle.textColors
+    }
+
+    private class ToggleHolder(val b: RowSwitchBinding) : RecyclerView.ViewHolder(b.root) {
+        val basePadding = b.root.paddingStart
+    }
+
+    private class HeaderHolder(val b: RowHeaderBinding) : RecyclerView.ViewHolder(b.root)
+
+    private class NoteHolder(val b: RowNoteBinding) : RecyclerView.ViewHolder(b.root) {
+        val textColors = b.root.textColors
+    }
+
+    private class DividerHolder(view: View) : RecyclerView.ViewHolder(view)
+
+    override fun getItemCount() = rows.size
+
+    override fun getItemViewType(position: Int) = when (rows[position]) {
+        is SettingsRow.Action -> R.layout.row_setting
+        is SettingsRow.Toggle -> R.layout.row_switch
+        is SettingsRow.Header -> R.layout.row_header
+        is SettingsRow.Note -> R.layout.row_note
+        SettingsRow.Divider -> R.layout.row_divider
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            R.layout.row_setting -> ActionHolder(RowSettingBinding.inflate(inflater, parent, false)).also { h ->
+                h.b.root.setOnClickListener {
+                    (rows.getOrNull(h.bindingAdapterPosition) as? SettingsRow.Action)?.run?.invoke()
+                }
+            }
+            R.layout.row_switch -> ToggleHolder(RowSwitchBinding.inflate(inflater, parent, false)).also { h ->
+                h.b.root.setOnClickListener {
+                    val row = rows.getOrNull(h.bindingAdapterPosition) as? SettingsRow.Toggle
+                        ?: return@setOnClickListener
+                    row.set(!row.checked)
+                    onToggled()
+                }
+                // Satır ve anahtar TalkBack'te tek öğe: başlık + açık/kapalı.
+                h.b.root.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = android.widget.Switch::class.java.name
+                        info.isCheckable = true
+                        @Suppress("DEPRECATION")
+                        info.isChecked = h.b.rowSwitch.isChecked
+                    }
+                }
+            }
+            R.layout.row_header -> HeaderHolder(RowHeaderBinding.inflate(inflater, parent, false)).also {
+                ViewCompat.setAccessibilityHeading(it.itemView, true)
+            }
+            R.layout.row_note -> NoteHolder(RowNoteBinding.inflate(inflater, parent, false))
+            else -> DividerHolder(inflater.inflate(R.layout.row_divider, parent, false))
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val row = rows[position]) {
+            is SettingsRow.Action -> {
+                val h = holder as ActionHolder
+                h.b.rowTitle.text = row.title
+                if (row.danger) {
+                    h.b.rowTitle.setTextColor(MaterialColors.getColor(h.b.root, androidx.appcompat.R.attr.colorError))
+                } else {
+                    h.b.rowTitle.setTextColor(h.titleColors)
+                }
+                bindSummary(h.b.rowSummary, row.summary)
+                if (row.icon != 0) {
+                    h.b.rowIcon.visibility = View.VISIBLE
+                    h.b.rowIcon.setImageResource(row.icon)
+                } else {
+                    h.b.rowIcon.visibility = View.GONE
+                }
+                h.b.root.isClickable = row.run != null
+                h.b.root.isFocusable = true
+            }
+            is SettingsRow.Toggle -> {
+                val h = holder as ToggleHolder
+                h.b.rowTitle.text = row.title
+                bindSummary(h.b.rowSummary, row.summary)
+                h.b.rowSwitch.isChecked = row.checked
+                // Geri dönüştürülen satırda anahtar kayarak canlanmasın.
+                h.b.rowSwitch.jumpDrawablesToCurrentState()
+                val indent = if (row.indent) h.basePadding * 2 else h.basePadding
+                h.b.root.setPaddingRelative(indent, h.b.root.paddingTop, h.b.root.paddingEnd, h.b.root.paddingBottom)
+            }
+            is SettingsRow.Header -> (holder as HeaderHolder).b.root.text = row.title
+            is SettingsRow.Note -> {
+                val h = holder as NoteHolder
+                h.b.root.text = row.text
+                if (row.warning) {
+                    h.b.root.setTextColor(MaterialColors.getColor(h.b.root, androidx.appcompat.R.attr.colorError))
+                } else {
+                    h.b.root.setTextColor(h.textColors)
+                }
+            }
+            SettingsRow.Divider -> {}
+        }
+    }
+
+    private fun bindSummary(view: android.widget.TextView, summary: String?) {
+        view.text = summary
+        view.visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+    }
 }

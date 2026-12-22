@@ -62,6 +62,9 @@ class OrbitWebViewClient(
         /** Ana belgenin sertifikası doğrulanamadı; sayfa açılmadı. */
         fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {}
 
+        /** Ana belge açılamadı ([Tab.loadError] dolu). */
+        fun onLoadError(tab: Tab) {}
+
         /**
          * Ana çerçeve bir dosya adresine gidiyor ve indirme olarak ele
          * alındı (gezinme iptal). Ana iş parçacığında çağrılır.
@@ -154,7 +157,10 @@ class OrbitWebViewClient(
         // ayrıştırmaz.
         val url = request.url.toString()
         val host = request.url.host
-        if (request.isForMainFrame) mainFrame.onRequest(url)
+        if (request.isForMainFrame) {
+            mainFrame.onRequest(url)
+            tab.loadError?.stale = true
+        }
         // WebView bu adresi sertifika hatasını bize sormadan açabilir ama bu
         // sekmede geçerli bir istisna yok: istek ağa çıkmadan kesilir.
         if (SslExceptions.hasSuspects) {
@@ -290,7 +296,33 @@ class OrbitWebViewClient(
         if (mainFrame.matches(url, tab.pageUrl)) onMainFrameSslError(url, error)
     }
 
+    @android.annotation.TargetApi(23)
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+        if (!request.isForMainFrame) return
+        onMainFrameLoadError(request.url.toString(), error.errorCode, error.description?.toString().orEmpty())
+    }
+
+    /** Android 5'te yalnızca bu çağrılır ve yalnızca ana belge için. */
+    @Deprecated("Deprecated in Java")
+    override fun onReceivedError(view: WebView, errorCode: Int, description: String?, failingUrl: String?) {
+        if (android.os.Build.VERSION.SDK_INT >= 23) return
+        onMainFrameLoadError(failingUrl.orEmpty(), errorCode, description.orEmpty())
+    }
+
+    private fun onMainFrameLoadError(url: String, errorCode: Int, description: String) {
+        // Durdurulan yükleme hata değildir; sertifika hatasının kendi akışı var.
+        if (url.isEmpty() || url == BLANK || description.contains("ERR_ABORTED")) return
+        if (MainFrameUrl.same(tab.sslError?.url, url)) return
+        tab.loadError = LoadError.of(url, errorCode, description, NetworkReturn.isOnline(context))
+        // Bildirim `onPageStarted`den önce gelebilir: adres çubuğu açılamayanı göstersin.
+        tab.isHome = false
+        tab.pageUrl = url
+        tab.pendingUrl = null
+        callbacks.onLoadError(tab)
+    }
+
     private fun onMainFrameSslError(url: String, error: android.net.http.SslError) {
+        tab.loadError = null
         tab.sslError = error
         tab.pageUrl = url
         tab.pendingUrl = null
@@ -442,6 +474,8 @@ class OrbitWebViewClient(
         WebViewFactory.applyBaseBackground(view, prefs, blank = url == BLANK)
         tab.pageUrl = url
         if (!MainFrameUrl.same(tab.sslError?.url, url)) tab.sslError = null
+        // Hata sayfasının kendi başlangıcı hatayı silmesin: yalnız yeni gezinme.
+        tab.loadError?.let { if (it.stale || !MainFrameUrl.same(it.url, url)) tab.loadError = null }
         // Bekleyen adres yalnızca `pageUrl` boşken adres çubuğuna
         // düşer; gerçek gezinme başladığına göre artık gereksiz.
         tab.pendingUrl = null
