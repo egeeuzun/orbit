@@ -193,6 +193,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CUSTOM_RULES, "")!!
         set(v) = sp.edit { putString(KEY_CUSTOM_RULES, v) }
 
+    /** Kapalıyken kurallar silinmez, yalnızca motora verilmez. */
+    var customRulesEnabled: Boolean
+        get() = sp.getBoolean(KEY_CUSTOM_RULES_ON, true)
+        set(v) = sp.edit { putBoolean(KEY_CUSTOM_RULES_ON, v) }
+
+    val activeCustomRules: String
+        get() = if (customRulesEnabled) customRules else ""
+
     var customFilterUrls: Set<String>
         get() = sp.getStringSet(KEY_CUSTOM_URLS, null) ?: emptySet()
         set(v) = sp.edit { putStringSet(KEY_CUSTOM_URLS, v) }
@@ -640,6 +648,7 @@ class Prefs(context: Context) {
         private const val KEY_HOME_BG = "home_background_stamp"
         private const val KEY_LISTS_MIGRATED_V3 = "lists_migrated_v3"
         private const val KEY_CUSTOM_RULES = "custom_rules"
+        private const val KEY_CUSTOM_RULES_ON = "custom_rules_on"
         private const val KEY_CUSTOM_URLS = "custom_urls"
         private const val KEY_LAST_UPDATE = "last_update"
         private const val KEY_LAST_ATTEMPT = "last_list_attempt"

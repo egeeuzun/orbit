@@ -13,13 +13,13 @@ use std::sync::Arc;
 
 use adblock::blocker::BlockerResult;
 use adblock::engine::RegexDiscardPolicy;
-use adblock::lists::{FilterSet, ParseOptions};
+use adblock::lists::{parse_filter, FilterParseError, FilterSet, ParseOptions};
 use adblock::request::{Request, RequestError};
 use adblock::Engine;
 use std::time::Duration;
 
 use jni::objects::{JClass, JObjectArray, JString};
-use jni::sys::{jboolean, jint, jlong, jobjectArray, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jint, jintArray, jlong, jobjectArray, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 /// `check_network_request` sonucunun bit maskesi (Kotlin tarafıyla ortak).
@@ -639,6 +639,41 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeHostsT
     })
 }
 
+/// Motorun kabul etmediği satırların 1 tabanlı numaraları. Boş satırlar ve
+/// açıklamalar hata değildir.
+fn invalid_lines(text: &str) -> Vec<jint> {
+    text.split('\n')
+        .zip(1..)
+        .filter(|(line, _)| {
+            !matches!(
+                parse_filter(line, false, ParseOptions::default()),
+                Ok(_) | Err(FilterParseError::Empty | FilterParseError::Comment)
+            )
+        })
+        .map(|(_, n)| n)
+        .collect()
+}
+
+/// "Kendi kurallarım" düzenleyicisi için kural denetimi; motor gerektirmez.
+/// Sonuç verilemezse `null` döner.
+#[no_mangle]
+pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeInvalidLines(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jintArray {
+    catch(std::ptr::null_mut(), || {
+        let bad = invalid_lines(&jstr(&mut env, &text));
+        let Ok(arr) = env.new_int_array(bad.len() as i32) else {
+            return std::ptr::null_mut();
+        };
+        match env.set_int_array_region(&arr, 0, &bad) {
+            Ok(()) => arr.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeFree(
     _env: JNIEnv,
@@ -994,6 +1029,13 @@ example.org##+js(set-constant, foo, true)
         assert!(blocks(&e, "https://both.example/x", page, "script"));
         assert!(!blocks(&e, "https://img.example/x", page, "popup"));
         assert!(!blocks(&e, "https://clean.test/x", page, "popup"));
+    }
+
+    #[test]
+    fn invalid_lines_are_numbered() {
+        let text = "! not\n||ads.example^\r\n\nsite.example##.box\n||a.example^$yok\nsite.example##..\n@@||ok.example^\nsite.example##+js(set-constant, a, true)\n# not\n##.reklam";
+        assert_eq!(invalid_lines(text), [5, 6]);
+        assert!(invalid_lines("").is_empty());
     }
 
     #[test]

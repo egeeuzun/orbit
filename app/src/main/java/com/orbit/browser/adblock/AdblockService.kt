@@ -294,14 +294,26 @@ class AdblockService private constructor(context: Context) {
     }
 
     /** Ayar değişikliğinden sonra indirmeden yeniden derler. */
-    fun rebuild() {
+    fun rebuild(onDone: ((Boolean) -> Unit)? = null) {
         io.execute {
             try {
                 rebuildFromDisk(currentStamp())
             } catch (t: Throwable) {
                 Log.e(TAG, "Yeniden derleme başarısız", t)
             }
+            // Dönüş değeri değil durum: indirilmiş liste yokken de motor kurulur.
+            onDone?.let { cb -> main.post { cb(state == State.READY) } }
         }
+    }
+
+    /**
+     * [text] içinde motorun kabul etmediği satırlar (1'den başlar). Denetim
+     * yapılamıyorsa boş döner. Arka plan iş parçacığında çağrılmalı.
+     */
+    fun invalidLines(text: String): IntArray = try {
+        if (NativeAdblock.available) NativeAdblock.nativeInvalidLines(text) ?: IntArray(0) else IntArray(0)
+    } catch (_: UnsatisfiedLinkError) {
+        IntArray(0) // Eski .so
     }
 
     // ------------------------------------------------------------------ iç işleyiş
@@ -497,7 +509,7 @@ class AdblockService private constructor(context: Context) {
         if (paths.isEmpty()) {
             extra.append(app.assets.open(BUNDLED_LIST).bufferedReader().use { it.readText() })
         }
-        prefs.customRules.takeIf { it.isNotBlank() }?.let { extra.append('\n').append(it) }
+        prefs.activeCustomRules.takeIf { it.isNotBlank() }?.let { extra.append('\n').append(it) }
         return RuleSources(paths.toTypedArray(), extra.toString(), paths.size)
     }
 
@@ -805,7 +817,7 @@ class AdblockService private constructor(context: Context) {
             val f = File(filtersDir, "$id.txt")
             sb.append('|').append(id).append(':').append(f.length()).append('@').append(f.lastModified())
         }
-        sb.append("|customRules:").append(prefs.customRules.hashCode())
+        sb.append("|customRules:").append(prefs.activeCustomRules.hashCode())
         return sb.toString()
     }
 

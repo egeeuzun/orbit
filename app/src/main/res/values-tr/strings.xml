@@ -504,4 +504,43 @@
     <string name="pdf_open_other">Başka uygulamada aç</string>
     <string name="pdf_password">Bu PDF parolayla korunuyor. Başka bir uygulamada açabilirsiniz.</string>
     <string name="pdf_failed">Bu PDF gösterilemiyor. Başka bir uygulamada deneyebilirsiniz.</string>
+
+    <!-- Kendi kurallarım -->
+    <plurals name="my_rules_count">
+        <item quantity="one">%1$d kural</item>
+        <item quantity="other">%1$d kural</item>
+    </plurals>
+    <string name="my_rules_off">Kapalı</string>
+    <string name="my_rules_enable">Kurallarımı kullan</string>
+    <string name="my_rules_enable_sum">Kapalıyken kurallarınız saklanır ama uygulanmaz</string>
+    <string name="my_rules_hint">Her satıra bir kural. Örneğin:\n\n||reklam.example.com^\nexample.com##.banner\n\nYazmadan kural eklemek için + simgesine dokunun.</string>
+    <string name="my_rules_apply">Uygula</string>
+    <string name="my_rules_applying">Kurallarınız uygulanıyor…</string>
+    <string name="my_rules_applied">Kurallar uygulandı. Değişikliği görmek için açık sayfaları yenileyin.</string>
+    <string name="my_rules_apply_failed">Kurallar kaydedildi ama uygulanamadı</string>
+    <string name="my_rules_empty">Henüz kural yok</string>
+    <plurals name="my_rules_invalid">
+        <item quantity="one">%1$d satır geçersiz, yok sayılacak. %2$d. satıra gitmek için dokunun.</item>
+        <item quantity="other">%1$d satır geçersiz, yok sayılacak. %2$d. satıra gitmek için dokunun.</item>
+    </plurals>
+    <string name="my_rules_add">Kural ekle</string>
+    <string name="my_rules_add_block">Bir adresi engelle</string>
+    <string name="my_rules_add_hide">Sitede bir öğeyi gizle</string>
+    <string name="my_rules_add_allow">Bir adrese her zaman izin ver</string>
+    <string name="my_rules_address">Adres, örn. reklam.example.com</string>
+    <string name="my_rules_site">Site (boş: tüm siteler)</string>
+    <string name="my_rules_selector">CSS seçici, örn. .banner veya #reklam</string>
+    <string name="my_rules_bad_address">example.com gibi bir adres girin</string>
+    <string name="my_rules_bad_selector">Bu geçerli bir CSS seçici değil</string>
+    <string name="my_rules_exists">Bu kural listede zaten var</string>
+    <string name="my_rules_import">Dosyadan içe aktar</string>
+    <string name="my_rules_import_failed">Bu dosya okunamadı</string>
+    <string name="my_rules_too_long">Çok fazla kural var. Büyük listeler için özel filtre URL\'lerini kullanın.</string>
+    <string name="my_rules_export">Dosyaya aktar</string>
+    <string name="my_rules_exported">Kurallar dışa aktarıldı</string>
+    <string name="my_rules_export_failed">Kurallar dışa aktarılamadı</string>
+    <string name="my_rules_help">Kural örnekleri</string>
+    <string name="my_rules_help_text">||reklam.example.com^\nBir adresi ve alt alan adlarını engeller.\n\n||example.com^$third-party\nAdresi yalnızca başka bir site yüklediğinde engeller.\n\n@@||cdn.example.com^\nBu adresi hiçbir zaman engellemez.\n\nexample.com##.banner\nexample.com\'da “banner” sınıflı öğeleri gizler.\n\nexample.com#@#.banner\nBu öğelerin example.com\'da gizlenmesini durdurur.\n\n! not\nAçıklama satırı; bir etkisi yoktur.\n\nStandart engelleme düzeyinde bir sitenin kendi adresine yaptığı istekler engellenmez. Böyle kurallar için Sıkı düzeyi seçin.</string>
+    <string name="my_rules_unsaved">Değişiklikler uygulansın mı?</string>
+    <string name="my_rules_discard">Uygulamadan çık</string>
 </resources>

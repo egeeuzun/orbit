@@ -144,6 +144,15 @@
             android:exported="false"
             android:label="@string/pref_site_data" />
 
+        <!-- Ayarlar → Kendi kurallarım -->
+        <activity
+            android:name=".ui.MyRulesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/pref_custom_rules"
+            android:theme="@style/Theme.Orbit.Settings"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Sayfa kaynağını görüntüle -->
         <activity
             android:name=".ui.SourceActivity"

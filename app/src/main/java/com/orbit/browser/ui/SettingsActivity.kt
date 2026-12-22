@@ -137,6 +137,12 @@ class SettingsActivity : AppCompatActivity() {
         show()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Kendi kurallarım ekranından dönünce özet güncellensin.
+        refresh()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PAGE, page?.name)
@@ -518,7 +524,9 @@ class SettingsActivity : AppCompatActivity() {
         rows.add(header(R.string.settings_group_lists))
         rows.add(action(R.string.pref_filter_lists, listSummary()) { chooseLists() })
         rows.add(action(R.string.pref_update_lists, updateSummary()) { updateLists() })
-        rows.add(action(R.string.pref_custom_rules, getString(R.string.pref_custom_rules_sum)) { editCustomRules() })
+        rows.add(action(R.string.pref_custom_rules, myRulesSummary()) {
+            startActivity(Intent(this, MyRulesActivity::class.java))
+        })
         rows.add(action(R.string.pref_custom_urls, customUrlsSummary()) { editCustomFilterUrls() })
         rows.add(SettingsRow.Gap)
         // Motor durumu: tıklanmayan bilgi satırı.
@@ -732,24 +740,13 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun editCustomRules() {
-        val input = EditText(this).apply {
-            setText(prefs.customRules)
-            hint = "||reklam.example.com^\nexample.com##.banner"
-            minLines = 5
-            maxLines = 12
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+    private fun myRulesSummary(): String {
+        val count = MyRulesActivity.countRules(prefs.customRules)
+        return when {
+            count == 0 -> getString(R.string.pref_custom_rules_sum)
+            !prefs.customRulesEnabled -> getString(R.string.my_rules_off)
+            else -> resources.getQuantityString(R.plurals.my_rules_count, count, count)
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.pref_custom_rules)
-            .setView(pad(input))
-            .setPositiveButton(R.string.save) { _, _ ->
-                prefs.customRules = input.text.toString()
-                adblock.rebuild()
-                toast(getString(R.string.lists_updated))
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun customUrlsSummary(): String {
