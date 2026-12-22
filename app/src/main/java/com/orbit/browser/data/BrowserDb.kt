@@ -389,6 +389,15 @@ class BrowserDb private constructor(context: Context) :
         return out
     }
 
+    /** Dışa aktarım: liste belleğe alınmadan eskiden yeniye tek tek verilir. Arka plan iş parçacığında. */
+    fun forEachBookmark(action: (url: String, title: String, created: Long) -> Unit) {
+        readableDatabase.rawQuery(
+            "SELECT url, title, created FROM bookmarks ORDER BY created", null
+        ).use { c ->
+            while (c.moveToNext()) action(c.getString(0), c.getString(1).orEmpty(), c.getLong(2))
+        }
+    }
+
     // ------------------------------------------------------------------- aktarım
 
     /**
