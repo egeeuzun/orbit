@@ -125,7 +125,8 @@ class AdblockEngine private constructor(@Volatile private var handle: Long) {
             css = a.getOrElse(NativeAdblock.COS_CSS) { "" },
             script = a.getOrElse(NativeAdblock.COS_SCRIPT) { "" },
             proceduralJson = a.getOrElse(NativeAdblock.COS_PROCEDURAL) { "[]" },
-            genericHide = a.getOrElse(NativeAdblock.COS_GENERICHIDE) { "0" } == "1"
+            genericHide = a.getOrElse(NativeAdblock.COS_GENERICHIDE) { "0" } == "1",
+            exceptions = a.getOrElse(NativeAdblock.COS_EXCEPTIONS) { "" }
         )
     }
 
@@ -195,7 +196,9 @@ class AdblockEngine private constructor(@Volatile private var handle: Long) {
         val css: String,
         val script: String,
         val proceduralJson: String,
-        val genericHide: Boolean
+        val genericHide: Boolean,
+        /** Sayfada gizlenmemesi gereken seçiciler, satır başına bir tane. */
+        val exceptions: String
     )
 
     companion object {

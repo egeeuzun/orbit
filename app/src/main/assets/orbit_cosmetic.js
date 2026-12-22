@@ -37,6 +37,7 @@
   var styleNode = null;
   var procedural = [];
   var genericOn = false;
+  var exceptions = '';       // bu sitede gizlenmeyecek seçiciler (#@#)
   var seenClass = Object.create(null);
   var seenId = Object.create(null);
   var seenCount = 0;
@@ -251,7 +252,7 @@
       found = true;
       try {
         // Eşzamansız: CSS hazır olduğunda uygulama `__orbit.css()` ile iter.
-        OrbitCosmetic.requestGenericCss(JSON.stringify(cls), JSON.stringify(ids));
+        OrbitCosmetic.requestGenericCss(JSON.stringify(cls), JSON.stringify(ids), exceptions);
       } catch (e) { /* köprü yok: genel filtreleme atlanır */ }
     }
 
@@ -359,8 +360,9 @@
       start();
     },
 
-    generic: function (on) {
+    generic: function (on, except) {
       genericOn = !!on;
+      exceptions = except || '';
       throttle = MIN_THROTTLE;
       if (genericOn) start();
     }
