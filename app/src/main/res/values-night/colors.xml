@@ -20,4 +20,7 @@
 
     <color name="settings_page">@color/m3_surface_dark</color>
     <color name="settings_card">@color/m3_surface_container_dark</color>
+    <!-- Paletin koyu "primary container"ı renksizdir; seçili kategori mavi tonla ayrılır. -->
+    <color name="settings_nav_selected">#1E3050</color>
+    <color name="settings_nav_on_selected">#DBEAFE</color>
 </resources>
