@@ -455,6 +455,11 @@ class OrbitWebViewClient(
         return pageSite.isNotEmpty() && UrlUtils.site(host.lowercase()) == pageSite
     }
 
+    /** Adı dosya gibi biten web sayfası: "Dosya:Kitap.zip" (wiki), GitHub/GitLab dosya görünümü. */
+    private fun isFilePage(uri: android.net.Uri, name: String): Boolean =
+        ':' in name || "blob" in uri.pathSegments && uri.getQueryParameter("raw") == null &&
+            (uri.host.equals("github.com", true) || uri.host.orEmpty().startsWith("gitlab.", true))
+
     private fun isFileUrl(uri: android.net.Uri): Boolean {
         val seg = uri.lastPathSegment ?: return false
         val dot = seg.lastIndexOf('.')
@@ -463,7 +468,7 @@ class OrbitWebViewClient(
         // PDF gösterilecekse WebView isteği kendisi yapar: yanıt gerçekten
         // PDF ise DownloadListener'a düşer, ".pdf" ile biten bir web sayfasıysa açılır.
         if (ext == "pdf" && prefs.openPdf) return false
-        return ext in FILE_EXTENSIONS
+        return ext in FILE_EXTENSIONS && !isFilePage(uri, seg)
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -616,7 +621,9 @@ class OrbitWebViewClient(
             "apk", "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst",
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods",
             "exe", "msi", "iso", "img", "bin", "deb", "rpm", "jar", "dmg",
-            "mp3", "mp4", "mkv", "flac", "ogg", "wav", "webm"
+            // mp4, mp3, webm… yok: WebView bunları oynatır, oynatamadığını
+            // DownloadListener'a verir. mkv'yi güvenilir oynatmaz.
+            "mkv"
         )
 
         /** Bütün engellemelerde paylaşılan iptal yanıtı; gövdesi yok. */

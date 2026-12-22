@@ -17,4 +17,7 @@
     <color name="orbit_surface_bright">@color/m3_surface_bright_dark</color>
     <color name="orbit_on_surface">@color/m3_on_surface_dark</color>
     <color name="orbit_on_surface_variant">@color/m3_on_surface_variant_dark</color>
+
+    <color name="settings_page">@color/m3_surface_dark</color>
+    <color name="settings_card">@color/m3_surface_container_dark</color>
 </resources>

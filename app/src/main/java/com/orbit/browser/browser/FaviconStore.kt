@@ -79,6 +79,23 @@ object FaviconStore {
         }
     }
 
+    /**
+     * Geçmişle birlikte silinir: dosya adları gezilen siteleri gösterir.
+     * [keep] (arka planda çağrılır) kullanıcının kendi listelerindeki siteler.
+     */
+    fun clear(context: Context, keep: () -> Set<String>) {
+        val app = context.applicationContext
+        io.execute {
+            try {
+                val kept = keep()
+                dir(app).listFiles()?.forEach { if (it.nameWithoutExtension !in kept) it.delete() }
+                cache.evictAll()
+            } catch (_: Throwable) {
+                // Veritabanı okunamadıysa hiçbir ikon silinmez.
+            }
+        }
+    }
+
     fun load(context: Context, host: String): Bitmap? {
         val f = path(context, host)
         return if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null

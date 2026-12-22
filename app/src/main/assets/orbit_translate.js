@@ -257,6 +257,7 @@
         scanTimer = 0;
         var list = added;
         added = [];
+        if (!active) return;
         for (var n = 0; n < list.length; n++) collect(list[n]);
         schedulePump();
       }, 800);

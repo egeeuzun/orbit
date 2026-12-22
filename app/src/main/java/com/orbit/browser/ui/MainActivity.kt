@@ -2,7 +2,6 @@ package com.orbit.browser.ui
 
 import android.app.Activity
 import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -124,7 +123,6 @@ class MainActivity : AppCompatActivity(),
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-    private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     /** Tam ekrana girilirken kaydedilen sayfa kaydırma konumu. */
     private var fullscreenScrollY = 0
@@ -164,7 +162,7 @@ class MainActivity : AppCompatActivity(),
             this, text,
             onOpen = { url -> openFromQr(url) },
             onSearch = { q -> openFromQr(UrlUtils.normalizeOrSearch(q, prefs.searchEngine)) },
-            onExternal = { uri -> openExternally(uri) }
+            onExternal = { uri -> ExternalLinks.open(this, uri) }
         ).show()
     }
 
@@ -186,24 +184,7 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
-    private val filePicker = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val callback = fileCallback ?: return@registerForActivityResult
-        fileCallback = null
-        callback.onReceiveValue(
-            if (result.resultCode == Activity.RESULT_OK) {
-                // `parseResult` eski WebView'lerde çoklu seçimin (clipData)
-                // yalnızca ilk dosyasını veriyor.
-                val clip = result.data?.clipData
-                if (clip != null && clip.itemCount > 0) {
-                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.toTypedArray()
-                } else {
-                    WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-                }
-            } else null
-        )
-    }
+    private val filePicker = FilePicker(this)
 
     private val pickUrl = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -467,7 +448,7 @@ class MainActivity : AppCompatActivity(),
             Intent.ACTION_WEB_SEARCH -> intent.getStringExtra("query")
                 ?.let { UrlUtils.normalizeOrSearch(it, prefs.searchEngine) }
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-                ?.let { UrlUtils.normalizeOrSearch(it, prefs.searchEngine) }
+                ?.let { UrlUtils.linkIn(it) ?: UrlUtils.normalizeOrSearch(it, prefs.searchEngine) }
             else -> null
         }?.takeIf { it.isNotBlank() }
     }
@@ -860,6 +841,7 @@ class MainActivity : AppCompatActivity(),
             // böylece iptal edilebilir.
             if (isLoading) {
                 web.stopLoading()
+                tabs.current?.progress = 100
                 isLoading = false
                 refreshChromeNow()
             } else {
@@ -1209,6 +1191,7 @@ class MainActivity : AppCompatActivity(),
                     // durdurur; ikinci "geri" gezinir.
                     isLoading -> {
                         tabs.current?.webView?.stopLoading()
+                        tabs.current?.progress = 100
                         isLoading = false
                         refreshChromeNow()
                     }
@@ -1464,6 +1447,9 @@ class MainActivity : AppCompatActivity(),
         // Sekme değiştiyse adres çubuğu düzenleme kipinde kalmaz: imleç ve
         // klavye kapanır, metin yeni sekmenin adresine döner.
         if (tabChanged) {
+            // Önceki sekmenin yüklenme durumu yenisine taşınmasın: "geri" ve
+            // yenile düğmesi durdurma sanıyordu.
+            isLoading = tab != null && tab.isLive && !home && tab.progress in 1..99
             hideSuggestions()
             releaseUrlBarFocus()
             if (findBarOpen) closeFindBar()
@@ -2097,7 +2083,7 @@ class MainActivity : AppCompatActivity(),
         )
         MenuSheet(this).show(items, header = linkHeader(null, value)) { id ->
             if (id == LINK_COPY) LinkActions.copy(this, value)
-            else openExternally(Uri.parse(scheme + Uri.encode(value, "@+?=&%,")))
+            else ExternalLinks.open(this, Uri.parse(scheme + Uri.encode(value, "@+?=&%,")))
         }
     }
 
@@ -2547,6 +2533,8 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onPageStarted(tab: Tab) {
+        // İlk ilerleme bildirimi gecikebilir; sekme o ana dek de yükleniyor sayılır.
+        if (tab.progress !in 1..99) tab.progress = 1
         // Eşleşmeler eski sayfaya aitti: yeni gezinmede bul çubuğu kapanır.
         if (findBarOpen && tab.webView === findWeb) closeFindBar()
         if (tab !== tabs.current) return
@@ -2555,6 +2543,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onPageFinished(tab: Tab) {
+        tab.progress = 100
         val loaded = tab.sslError == null && tab.loadError == null
         if (loaded) tab.autoRetriedUrl = null
         if (prefs.saveHistory && !tab.incognito && loaded && UrlUtils.isHttp(tab.pageUrl)) {
@@ -2620,28 +2609,24 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onExternalIntent(tab: Tab, uri: Uri): Boolean =
-        if (uri.scheme.equals("intent", ignoreCase = true)) openIntentUri(tab, uri) else openExternally(uri)
+        if (uri.scheme.equals("intent", ignoreCase = true)) openIntentUri(tab, uri)
+        else {
+            ExternalLinks.open(this, uri)
+            true
+        }
 
     /**
      * `intent://…#Intent;…;end` bağlantısı (harita, mağaza, mesajlaşma
      * düğmeleri). Uygulama yoksa sitenin verdiği yedek adres açılır.
      */
     private fun openIntentUri(tab: Tab, uri: Uri): Boolean {
-        val intent = try {
-            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
-        } catch (_: java.net.URISyntaxException) {
-            toast(getString(R.string.no_app_for_link))
+        val parsed = ExternalLinks.parse(uri)
+        if (parsed == null) {
+            ExternalLinks.noApp(this)
             return true
         }
-        // Sayfa yalnızca tarayıcıdan açılmaya izin veren etkinlikleri
-        // başlatabilsin; belirli bir bileşeni hedefleyemesin, izin veremesin.
-        val fallback = intent.getStringExtra("browser_fallback_url")
-        intent.addCategory(Intent.CATEGORY_BROWSABLE)
-        intent.component = null
-        intent.selector = null
-        intent.clipData = null
-        intent.removeExtra("browser_fallback_url")
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val intent = parsed.intent
+        val fallback = parsed.fallback
         val data = intent.dataString
         // Mağaza sayfası "sitede kal"ın karşılığı değildir.
         val page = data.takeIf(UrlUtils::isHttp)
@@ -2654,17 +2639,10 @@ class MainActivity : AppCompatActivity(),
             return true
         }
         // Orbit'in kendisine dönen istek döngü olurdu; o da yedeğe düşer.
-        val opened = intent.`package` != packageName && try {
-            startActivity(intent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
+        val opened = intent.`package` != packageName && ExternalLinks.start(this, intent)
         if (!opened) {
             if (UrlUtils.isHttp(fallback)) tab.webView?.loadUrl(fallback!!, tabs.extraHeaders())
-            else toast(getString(R.string.no_app_for_link))
+            else ExternalLinks.noApp(this)
         }
         return true
     }
@@ -3099,26 +3077,6 @@ class MainActivity : AppCompatActivity(),
         return !info.lowMemory && info.availMem >= need
     }
 
-    private fun openExternally(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase() ?: return true
-        val allowed = setOf(
-            "tel", "mailto", "sms", "mms", "geo", "market",
-            "whatsapp", "tg", "t.me", "viber", "vk", "vksms", "ok",
-            "skype", "zoommtg", "maps"
-        )
-        if (scheme !in allowed) {
-            toast(getString(R.string.no_app_for_link))
-            return true
-        }
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        } catch (_: ActivityNotFoundException) {
-            toast(getString(R.string.no_app_for_link))
-            true
-        }
-    }
-
     // ------------------------------------------------- WebChromeClient geri çağrıları
 
     override fun onProgress(tab: Tab, progress: Int) {
@@ -3138,7 +3096,8 @@ class MainActivity : AppCompatActivity(),
     override fun onIcon(tab: Tab, icon: Bitmap?) {
         if (icon == null) return
         val host = UrlUtils.host(tab.pageUrl)
-        if (host.isNotEmpty()) FaviconStore.save(this, host, icon)
+        // Dosya adı site adıdır: gizli sekmede gezilen site diske yazılmaz.
+        if (host.isNotEmpty() && !tab.incognito) FaviconStore.save(this, host, icon)
         tabStrip?.onIcon(tab, icon)
         if (!tab.incognito) bookmarksBar?.onIcon(host, icon)
     }
@@ -3244,21 +3203,7 @@ class MainActivity : AppCompatActivity(),
     override fun onFileChooser(
         callback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
-    ): Boolean {
-        fileCallback?.onReceiveValue(null)
-        fileCallback = callback
-        return try {
-            val intent = params.createIntent()
-            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
-            filePicker.launch(intent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            fileCallback = null
-            false
-        }
-    }
+    ): Boolean = filePicker.open(callback, params)
 
     // ------------------------------------------------------------------- indirme
 

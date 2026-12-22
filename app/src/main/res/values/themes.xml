@@ -45,6 +45,13 @@
         <item name="android:colorBackgroundFloating">@color/orbit_surface_container_low</item>
     </style>
 
+    <!-- Ayarlar: gruplar açık temada beyaz kalsın diye zemin bir ton koyu. -->
+    <style name="Theme.Orbit.Settings" parent="Theme.Orbit">
+        <item name="colorSurface">@color/settings_page</item>
+        <item name="android:windowBackground">@color/settings_page</item>
+        <item name="android:navigationBarColor">@color/settings_page</item>
+    </style>
+
     <style name="Theme.Orbit.Fullscreen" parent="Theme.Orbit">
         <item name="android:windowFullscreen">true</item>
     </style>

@@ -37,6 +37,23 @@ object UrlUtils {
         return searchTemplate.replace("%s", Uri.encode(text))
     }
 
+    private val WEB_LINK = Regex("""https?://[^\s<>"“”«»]+""", RegexOption.IGNORE_CASE)
+
+    /** Paylaşılan metindeki ilk bağlantı ("Başlık https://…"); yoksa null. */
+    fun linkIn(text: String): String? {
+        var url = WEB_LINK.find(text)?.value ?: return null
+        // Cümlenin noktalaması adrese dahil değildir; "…/Orbit_(film)" gibi
+        // adresin kendi parantezi ise kalır.
+        while (true) {
+            val last = url.last()
+            val trailing = last in ".,;:!?'’…" || last == ')' && url.count { it == ')' } > url.count { it == '(' } ||
+                last == ']' && url.count { it == ']' } > url.count { it == '[' }
+            if (!trailing) break
+            url = url.dropLast(1)
+        }
+        return url.takeIf { host(it).isNotEmpty() }
+    }
+
     private val IP_PORT = Regex("""^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$""")
 
     /**

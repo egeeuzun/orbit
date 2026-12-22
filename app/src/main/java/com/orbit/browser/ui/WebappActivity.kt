@@ -40,6 +40,8 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
 
     private val permissionPrompter = PermissionPrompter(this)
 
+    private val filePicker = FilePicker(this)
+
     private lateinit var web: OrbitWebView
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var adblock: AdblockService
@@ -203,7 +205,23 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
     override fun onPageStarted(tab: Tab) = Unit
     override fun onPageFinished(tab: Tab) = Unit
     override fun onBlockedCountChanged(tab: Tab) = Unit
-    override fun onExternalIntent(tab: Tab, uri: Uri): Boolean = false
+
+    override fun onExternalIntent(tab: Tab, uri: Uri): Boolean {
+        if (!uri.scheme.equals("intent", ignoreCase = true)) {
+            ExternalLinks.open(this, uri)
+            return true
+        }
+        val parsed = ExternalLinks.parse(uri)
+        // Orbit'e dönen istek döngü olurdu; yedek adrese düşer.
+        val opened = parsed != null && parsed.intent.`package` != packageName &&
+            ExternalLinks.start(this, parsed.intent)
+        if (!opened) {
+            val fallback = parsed?.fallback
+            if (UrlUtils.isHttp(fallback)) web.loadUrl(fallback!!, WebViewFactory.privacyHeaders(Prefs(this)))
+            else ExternalLinks.noApp(this)
+        }
+        return true
+    }
 
     private var sslSheet: android.app.Dialog? = null
 
@@ -290,7 +308,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
     override fun onFileChooser(
         callback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
-    ): Boolean = false
+    ): Boolean = filePicker.open(callback, params)
 
     // ------------------------------------------------------------ site izinleri
 

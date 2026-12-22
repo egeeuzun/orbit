@@ -295,8 +295,7 @@ class ListActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setMessage(R.string.pref_clear_now)
                 .setPositiveButton(R.string.clear) { _, _ ->
-                    db.clearHistory()
-                    com.orbit.browser.data.BrowsingData.forgetClosedTabs()
+                    com.orbit.browser.data.BrowsingData.clearHistory(this)
                     load()
                 }
                 .setNegativeButton(R.string.cancel, null)
