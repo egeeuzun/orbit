@@ -376,6 +376,11 @@ class Prefs(context: Context) {
             else -> if (smallestScreenWidthDp >= TABLET_SW_THRESHOLD_DP) URL_BAR_TOP else URL_BAR_BOTTOM
         }
 
+    /** Tablet düzeninde adres çubuğunun altındaki yer imleri çubuğu. */
+    var bookmarksBar: Boolean
+        get() = sp.getBoolean(KEY_BOOKMARKS_BAR, true)
+        set(v) = sp.edit { putBoolean(KEY_BOOKMARKS_BAR, v) }
+
     /**
      * Kullanıcının seçimi: [LIVE_TABS_AUTO] (varsayılan) ya da elle bir sayı.
      * Eskiden varsayılan her cihazda 1'di; elle seçilmiş değerler korunur.
@@ -698,6 +703,7 @@ class Prefs(context: Context) {
         private const val KEY_HIDDEN_SHORTCUTS = "hidden_shortcuts"
 
         private const val KEY_URL_BAR_POSITION = "url_bar_position"
+        private const val KEY_BOOKMARKS_BAR = "bookmarks_bar"
         const val URL_BAR_AUTO = "auto"
         const val URL_BAR_TOP = "top"
         const val URL_BAR_BOTTOM = "bottom"

@@ -159,6 +159,7 @@
     <string name="url_bar_auto">Otomatik</string>
     <string name="url_bar_top">Üstte</string>
     <string name="url_bar_bottom">Altta</string>
+    <string name="pref_bookmarks_bar_sum">Tablet düzeninde, yer iminiz varsa adres çubuğunun altında görünür</string>
     <string name="pref_reset_shortcuts">Başlangıç kısayollarını sıfırla</string>
     <string name="pref_reset_shortcuts_sum">Eklediğiniz kısayolları siler, kaldırdıklarınızı geri getirir</string>
     <string name="shortcuts_reset_done">Başlangıç kısayolları sıfırlandı</string>
@@ -255,6 +256,10 @@
     <string name="bookmark_added">Yer imi eklendi</string>
     <string name="bookmark_removed">Yer imi kaldırıldı</string>
     <string name="entry_delete">Sil</string>
+    <string name="bookmarks_bar">Yer imleri çubuğu</string>
+    <string name="bookmarks_bar_all">Tüm yer imleri</string>
+    <string name="bookmarks_bar_hide">Yer imleri çubuğunu gizle</string>
+    <string name="bookmarks_bar_hidden">Yer imleri çubuğu gizlendi. Ayarlar\'dan yeniden açabilirsiniz.</string>
     <string name="data_cleared">Tarama verileri temizlendi</string>
     <string name="clear_data_title">Tarama verileri temizlensin mi?</string>
     <string name="clear_data_message">Çerezler, site verileri, önbellek ve geçmiş silinecek. Tüm sitelerden çıkış yapılacak.</string>
@@ -293,7 +298,14 @@
     <string name="ssl_err_untrusted">Sertifikayı veren kuruluş bu cihazda güvenilir değil.</string>
     <string name="ssl_err_date">Sertifikanın tarihleri geçersiz. Cihazınızın tarih ve saatini kontrol edin.</string>
     <string name="ssl_err_invalid">Sitenin sertifikası geçersiz.</string>
-    <string name="ssl_err_footer">Bilgilerinizi korumak için Orbit sayfayı açmadı.</string>
+    <string name="ssl_err_footer">Bilgilerinizi korumak için Orbit sayfayı açmadı. Devam ederseniz ağdaki başkaları, şifreler dahil gönderdiğiniz bilgileri okuyabilir veya değiştirebilir.</string>
+    <string name="ssl_err_local">Bu adres yerel ağınızdaki bir cihaza benziyor. Modem, yönlendirici ve benzeri cihazlar çoğunlukla kendi imzaladıkları sertifikayı kullanır, bu yüzden bu uyarı sık görülür. Yalnızca bağlı olduğunuz ağa güveniyorsanız devam edin.</string>
+    <string name="ssl_go_back">Geri dön</string>
+    <string name="ssl_proceed">Yine de devam et (güvenli değil)</string>
+    <string name="conn_cert_exception">Sertifikaya güvenilmiyor</string>
+    <string name="conn_cert_exception_sub">Bu uyarıya rağmen devam etmeyi seçtiniz. Ağdaki başkaları gönderdiğiniz bilgileri okuyabilir veya değiştirebilir. Bu seçim Orbit kapanınca unutulur.</string>
+    <string name="ssl_revoke">Bu sertifikaya güvenmekten vazgeç</string>
+    <string name="ssl_revoked">Orbit bu siteyi açmadan önce yeniden soracak</string>
     <string name="perm_prompt_title">%1$s şunları kullanmak istiyor</string>
     <string name="perm_allow">İzin ver</string>
     <string name="perm_block">Engelle</string>
@@ -374,4 +386,28 @@
     <string name="qr_copied">Kopyalandı</string>
     <string name="qr_close">Kapat</string>
     <string name="qr_wifi_copy_password">Şifreyi kopyala</string>
+
+    <!-- Link menu, tab history, sign-in -->
+    <string name="link_open_new_tab">Yeni sekmede aç</string>
+    <string name="link_open_private_tab">Gizli sekmede aç</string>
+    <string name="link_copy">Bağlantı adresini kopyala</string>
+    <string name="link_copy_text">Bağlantı metnini kopyala</string>
+    <string name="link_download">Bağlantıyı indir</string>
+    <string name="link_share">Bağlantıyı paylaş</string>
+    <string name="image_open_new_tab">Resmi yeni sekmede aç</string>
+    <string name="image_download">Resmi indir</string>
+    <string name="image_copy_address">Resim adresini kopyala</string>
+    <string name="tab_opened">Yeni sekmede açıldı</string>
+    <string name="tab_switch">Geç</string>
+    <string name="reopen_closed_tab">Kapatılan sekmeyi aç</string>
+    <string name="show_full_history">Tüm geçmişi göster</string>
+    <string name="paste_and_go">Yapıştır ve git</string>
+    <string name="auth_title">Oturum aç</string>
+    <string name="auth_message">%1$s kullanıcı adı ve parola istiyor.</string>
+    <string name="auth_user">Kullanıcı adı</string>
+    <string name="auth_password">Parola</string>
+    <string name="auth_sign_in">Oturum aç</string>
+    <string name="resubmit_title">Form yeniden gönderilsin mi?</string>
+    <string name="resubmit_message">Bu sayfa gönderdiğiniz bilgilerle açıldı. Yenilemek bilgileri yeniden gönderir; satın alma gibi bir işlem tekrarlanabilir.</string>
+    <string name="resubmit_send">Yeniden gönder</string>
 </resources>

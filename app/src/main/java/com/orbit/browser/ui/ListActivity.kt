@@ -47,7 +47,7 @@ class ListActivity : AppCompatActivity() {
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, entry.url))
                 finish()
             },
-            onLongClick = { entry -> confirmDelete(entry) }
+            onLongClick = { entry -> showOptions(entry) }
         )
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
@@ -64,14 +64,36 @@ class ListActivity : AppCompatActivity() {
         binding.emptyView.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun confirmDelete(entry: BrowserDb.Entry) {
+    private fun showOptions(entry: BrowserDb.Entry) {
+        val options = intArrayOf(
+            R.string.link_open_new_tab, R.string.link_open_private_tab,
+            R.string.link_copy, R.string.link_share, R.string.entry_delete
+        )
         AlertDialog.Builder(this)
             .setTitle(com.orbit.browser.util.UrlUtils.titleOrHost(entry.title, entry.url))
-            .setItems(arrayOf(getString(R.string.entry_delete))) { _, _ ->
-                if (mode == MODE_BOOKMARKS) db.removeBookmark(entry.url) else db.removeHistory(entry.url)
-                binding.list.postDelayed({ if (!isFinishing) reload() }, 150)
+            .setItems(options.map { getString(it) }.toTypedArray()) { _, which ->
+                when (options[which]) {
+                    R.string.link_open_new_tab -> openIn(entry, OPEN_TAB)
+                    R.string.link_open_private_tab -> openIn(entry, OPEN_PRIVATE)
+                    R.string.link_copy -> LinkActions.copy(this, entry.url)
+                    R.string.link_share -> LinkActions.share(this, entry.url, entry.title)
+                    else -> delete(entry)
+                }
             }
             .show()
+    }
+
+    private fun openIn(entry: BrowserDb.Entry, target: String) {
+        setResult(
+            Activity.RESULT_OK,
+            Intent().putExtra(EXTRA_URL, entry.url).putExtra(EXTRA_OPEN_IN, target)
+        )
+        finish()
+    }
+
+    private fun delete(entry: BrowserDb.Entry) {
+        if (mode == MODE_BOOKMARKS) db.removeBookmark(entry.url) else db.removeHistory(entry.url)
+        binding.list.postDelayed({ if (!isFinishing) reload() }, 150)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -86,6 +108,7 @@ class ListActivity : AppCompatActivity() {
                 .setMessage(R.string.pref_clear_now)
                 .setPositiveButton(R.string.clear) { _, _ ->
                     db.clearHistory()
+                    com.orbit.browser.data.BrowsingData.forgetClosedTabs()
                     binding.list.postDelayed({ reload() }, 150)
                 }
                 .setNegativeButton(R.string.cancel, null)
@@ -98,6 +121,10 @@ class ListActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_URL = "url"
+        /** Sonuçta varsa adres geçerli sekme yerine yeni (gizli) sekmede açılır. */
+        const val EXTRA_OPEN_IN = "open_in"
+        const val OPEN_TAB = "tab"
+        const val OPEN_PRIVATE = "private"
         const val MODE_HISTORY = "history"
         const val MODE_BOOKMARKS = "bookmarks"
         private const val ID_CLEAR = 1

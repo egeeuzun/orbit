@@ -238,17 +238,46 @@ class BrowserDb private constructor(context: Context) :
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )
+            notifyBookmarksChanged()
         }
     }
 
     fun removeBookmark(url: String) {
-        io.execute { writableDatabase.delete("bookmarks", "url = ?", arrayOf(url)) }
+        io.execute {
+            writableDatabase.delete("bookmarks", "url = ?", arrayOf(url))
+            notifyBookmarksChanged()
+        }
     }
 
-    fun bookmarks(): List<Entry> {
+    /**
+     * Yer imleri değişince, yazım bittikten **sonra** ana iş parçacığında
+     * çağrılır; değişikliğin hangi ekrandan geldiği fark etmez (yıldız, liste,
+     * içe aktarma). Yalnızca ana iş parçacığından eklenip çıkarılır.
+     */
+    private val bookmarkListeners = ArrayList<() -> Unit>()
+
+    fun addBookmarksListener(listener: () -> Unit) {
+        bookmarkListeners.add(listener)
+    }
+
+    fun removeBookmarksListener(listener: () -> Unit) {
+        bookmarkListeners.remove(listener)
+    }
+
+    private fun notifyBookmarksChanged() {
+        main.post { bookmarkListeners.toList().forEach { it() } }
+    }
+
+    /** Arka planda okur; yazımlarla aynı sırada olduğu için bekleyenleri de görür. */
+    fun bookmarksAsync(limit: Int, then: (List<Entry>) -> Unit) =
+        async({ bookmarks(limit) }, then)
+
+    /** En yeni önce; [limit] negatifse hepsi. */
+    fun bookmarks(limit: Int = -1): List<Entry> {
         val out = ArrayList<Entry>()
         readableDatabase.rawQuery(
-            "SELECT url, title FROM bookmarks ORDER BY created DESC", null
+            "SELECT url, title FROM bookmarks ORDER BY created DESC LIMIT ?",
+            arrayOf(limit.toString())
         ).use { c ->
             while (c.moveToNext()) out.add(Entry(c.getString(0), c.getString(1).orEmpty()))
         }
@@ -283,6 +312,7 @@ class BrowserDb private constructor(context: Context) :
         } finally {
             db.endTransaction()
         }
+        if (added > 0) notifyBookmarksChanged()
         return added
     }
 

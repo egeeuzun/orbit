@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import com.orbit.browser.adblock.AdblockService
+import com.orbit.browser.data.BrowsingData
 import com.orbit.browser.data.Prefs
 
 /**
@@ -42,11 +43,89 @@ class TabManager(
 
     val size: Int get() = _tabs.size
 
-    fun newTab(url: String?, incognito: Boolean = false, select: Boolean = true): Tab {
+    /**
+     * Kapatılan son sekmeler ("Kapatılan sekmeyi aç"); en yenisi sonda.
+     * Yalnızca bellekte durur, gizli sekmeler hiç eklenmez.
+     */
+    private class ClosedTab(
+        val url: String,
+        val title: String,
+        val desktop: Boolean,
+        val startedAtHome: Boolean,
+        val index: Int,
+        var state: Bundle?
+    )
+
+    private val closedTabs = ArrayList<ClosedTab>()
+    private var closedGeneration = BrowsingData.generation
+
+    val canReopenClosed: Boolean
+        get() {
+            // Tarama verileri temizlendiyse kapatılan sekmeler de unutulur.
+            if (closedGeneration != BrowsingData.generation) {
+                closedGeneration = BrowsingData.generation
+                closedTabs.clear()
+            }
+            return closedTabs.isNotEmpty()
+        }
+
+    private fun rememberClosed(tab: Tab, index: Int) {
+        val url = tab.displayUrl()
+        if (tab.incognito || tab.isHome || url.isEmpty() || url == BLANK) return
+        canReopenClosed
+        val web = tab.webView
+        val state = if (web == null) tab.savedState else try {
+            Bundle().takeIf { web.saveState(it) != null }
+        } catch (_: Throwable) {
+            null
+        }
+        closedTabs.add(ClosedTab(url, tab.title, tab.desktopMode, tab.startedAtHome, index, state))
+        if (closedTabs.size > MAX_CLOSED_TABS) closedTabs.removeAt(0)
+        // Durum paketi yüzlerce KB olabilir: yalnızca en yenilerde tutulur.
+        closedTabs.getOrNull(closedTabs.size - 1 - MAX_CLOSED_STATES)?.state = null
+    }
+
+    /** Son kapatılan sekmeyi geçmişiyle birlikte eski yerinde açar ve seçer. */
+    fun reopenClosed(): Boolean {
+        if (!canReopenClosed) return false
+        val closed = closedTabs.removeAt(closedTabs.size - 1)
+        val tab = Tab(nextId++, false)
+        tab.pendingUrl = closed.url
+        tab.title = closed.title
+        tab.desktopMode = closed.desktop
+        tab.startedAtHome = closed.startedAtHome
+        tab.savedState = closed.state
+        _tabs.add(closed.index.coerceIn(0, _tabs.size), tab)
+        select(tab)
+        return true
+    }
+
+    /** [parent]'ın hemen sağı; ondan daha önce açılmış sekmelerin arkası. */
+    private fun indexAfter(parent: Tab?): Int {
+        var i = _tabs.indexOf(parent)
+        if (i < 0) return _tabs.size
+        i++
+        while (i < _tabs.size && _tabs[i].parent === parent) i++
+        return i
+    }
+
+    /**
+     * [parent] verilirse sekme onun yanına konur ve "geri" ile ona dönülür.
+     * [select] false ise sayfa arka planda yüklenmez, sekme seçilince yüklenir
+     * (canlı WebView sayısı 1 GB'lık cihazda sınırlı).
+     */
+    fun newTab(
+        url: String?,
+        incognito: Boolean = false,
+        select: Boolean = true,
+        parent: Tab? = null
+    ): Tab {
         val tab = Tab(nextId++, incognito)
         tab.pendingUrl = url
         tab.isHome = url == null || url == Prefs.HOME_URL
-        _tabs.add(tab)
+        tab.startedAtHome = tab.isHome
+        tab.parent = parent
+        _tabs.add(indexAfter(parent), tab)
         if (select) select(tab)
         return tab
     }
@@ -78,7 +157,8 @@ class TabManager(
             return null
         }
         tab.opener = current
-        _tabs.add(tab)
+        tab.parent = current
+        _tabs.add(indexAfter(current), tab)
         liveOrder.add(tab)
         return tab
     }
@@ -133,18 +213,23 @@ class TabManager(
     fun close(tab: Tab) {
         val index = _tabs.indexOf(tab)
         if (index < 0) return
+        rememberClosed(tab, index)
         _tabs.remove(tab)
         liveOrder.remove(tab)
         snapshots.drop(tab)
-        for (t in _tabs) if (t.opener === tab) t.opener = null
+        for (t in _tabs) {
+            if (t.opener === tab) t.opener = null
+            if (t.parent === tab) t.parent = tab.parent
+        }
 
         // Önce geçerli sekmeyi değiştir, sonra WebView'i yok et: WebView
         // yok edildiğinde odak başka bir görünüme taşınır ve odak
         // dinleyicileri (adres çubuğu dahil) o anda eski sekmeyi okumasın.
         if (current === tab) {
             current = null
-            // Kapanan bir açılır pencereyse onu açan sekmeye dönülür.
+            // Başka bir sekmeden açıldıysa o sekmeye dönülür.
             val next = tab.opener?.takeIf { it in _tabs }
+                ?: tab.parent?.takeIf { it in _tabs }
                 ?: _tabs.getOrNull(index) ?: _tabs.lastOrNull()
             if (next != null) select(next) else newTab(prefs.homePage, false)
         }
@@ -165,6 +250,7 @@ class TabManager(
         release(tab)
         tab.savedState = null
         tab.opener = null
+        tab.parent = null
         onTabClosed?.invoke(tab)
         // Son gizli sekme de kapandı: gizli oturumun verisi silinir, sonraki
         // gizli sekme boş bir profille başlar. Sekme uyutulmuş ya da
@@ -184,8 +270,36 @@ class TabManager(
         for (t in old) close(t)
     }
 
+    /**
+     * Sekme geçmişin başından başlangıç ekranına döner. Geçmişe "about:blank"
+     * eklemek yerine WebView bırakılır; yoksa bir sonraki "geri" az önceki
+     * sayfaya dönüp döngüye girerdi.
+     */
+    fun resetToHome(tab: Tab) {
+        snapshots.drop(tab)
+        val web = tab.webView
+        release(tab)
+        tab.savedState = null
+        tab.pendingUrl = null
+        tab.pageUrl = ""
+        tab.title = ""
+        tab.progress = 100
+        tab.sslError = null
+        tab.isHome = true
+        tab.fromHome = false
+        tab.blockedOnPage = 0
+        tab.requests.clear()
+        tab.restoreScrollY = 0
+        tab.restoreScrollUrl = null
+        if (web != null) {
+            (web.parent as? ViewGroup)?.removeView(web)
+            WebViewFactory.destroy(web)
+        }
+    }
+
     fun closeAll() {
         snapshots.clear()
+        closedTabs.clear()
         val hadIncognito = _tabs.any { it.incognito }
         for (t in ArrayList(_tabs)) {
             t.webView?.let { WebViewFactory.destroy(it) }
@@ -224,6 +338,7 @@ class TabManager(
         tab.bridge = bridge
         web.webViewClient = OrbitWebViewClient(context, tab, adblock, prefs, clientCallbacks)
         web.webChromeClient = OrbitChromeClient(tab, chromeHost)
+        web.setOnLongClickListener { chromeHost.onPageLongPress(tab, web) }
         web.setDownloadListener { url, ua, disposition, mime, size ->
             onDownload(url, ua, disposition, mime, size, web)
         }
@@ -414,6 +529,7 @@ class TabManager(
                 hibernate(tab)
             }
         }
+        for (closed in closedTabs) closed.state = null
         if (critical) {
             for (tab in _tabs) {
                 if (tab === current || tab.webView != null || tab.savedState == null) continue
@@ -495,6 +611,7 @@ class TabManager(
 
     fun loadInCurrent(url: String) {
         val tab = current ?: newTab(url)
+        tab.fromExternal = false
         tab.fromHome = tab.isHome && url != Prefs.HOME_URL
         tab.isHome = url == Prefs.HOME_URL
         val target = if (tab.isHome) BLANK else url
@@ -508,10 +625,54 @@ class TabManager(
         }
     }
 
+    /** Yenile: sertifika hatasıyla açılamayan sayfada altta kalan eskisi değil, o adres denenir. */
+    fun reload(tab: Tab) {
+        val web = tab.webView ?: return
+        val failed = tab.sslError?.url
+        tab.sslError = null
+        if (failed != null) web.loadUrl(failed, extraHeaders()) else web.reload()
+    }
+
+    /**
+     * Kullanıcı sertifika hatasına rağmen devam etmeyi seçti: istisna
+     * hatırlanır ve açılamayan adres (iptalden sonra WebView önceki sayfada
+     * olabilir) hatanın geldiği sekmede yeniden yüklenir. Sekme bu arada
+     * kapandıysa hiçbir şey yapılmaz.
+     */
+    fun proceedPastSslError(tab: Tab, error: android.net.http.SslError) {
+        if (tab !in _tabs || !SslExceptions.allow(tab.incognito, error)) return
+        tab.sslError = null
+        val web = tab.webView
+        if (web != null) {
+            web.loadUrl(error.url, extraHeaders())
+        } else {
+            tab.savedState = null
+            tab.pendingUrl = error.url
+            if (tab === current) select(tab)
+        }
+    }
+
+    /**
+     * Sertifika hatasından vazgeçildi: sekme, görünümde duran önceki sayfanın
+     * adresine döner. Açık bir sayfa yoksa false.
+     */
+    fun leaveSslError(tab: Tab): Boolean {
+        val web = tab.webView ?: return false
+        val url = web.committedUrl ?: return false
+        tab.sslError = null
+        tab.pendingUrl = null
+        tab.pageUrl = url
+        tab.title = web.title.orEmpty()
+        tab.allowlisted = prefs.isAllowlisted(com.orbit.browser.util.UrlUtils.host(url))
+        return true
+    }
+
     private companion object {
         const val BLANK = "about:blank"
         const val MAX_SESSION_URL_CHARS = 8192
         const val MAX_SESSION_TITLE_CHARS = 200
+        const val MAX_CLOSED_TABS = 10
+        const val MAX_CLOSED_STATES = 3
     }
 
     /**

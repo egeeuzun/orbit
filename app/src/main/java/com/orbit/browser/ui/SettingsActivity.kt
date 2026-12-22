@@ -288,6 +288,13 @@ class SettingsActivity : AppCompatActivity() {
             prefs.forceDarkWeb = it
         }
         action(getString(R.string.pref_url_bar), urlBarPositionSummary()) { chooseUrlBarPosition() }
+        // Çubuk yalnız tablet düzeninde var; telefonda ayarı da gösterilmez.
+        if (resources.configuration.smallestScreenWidthDp >= Prefs.TABLET_SW_THRESHOLD_DP) {
+            switch(
+                getString(R.string.bookmarks_bar), getString(R.string.pref_bookmarks_bar_sum),
+                prefs.bookmarksBar
+            ) { prefs.bookmarksBar = it }
+        }
         action(getString(R.string.pref_reset_shortcuts), getString(R.string.pref_reset_shortcuts_sum)) {
             // Izgarayı elle düzenlerken çıkmaza girilmesin: kaldırılan
             // kısayollar buradan geri gelir.

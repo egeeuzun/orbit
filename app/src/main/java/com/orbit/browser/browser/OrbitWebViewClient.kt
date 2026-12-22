@@ -35,7 +35,15 @@ class OrbitWebViewClient(
         fun onPageStarted(tab: Tab)
         fun onPageFinished(tab: Tab)
         fun onBlockedCountChanged(tab: Tab)
-        fun onExternalIntent(uri: Uri): Boolean
+        fun onExternalIntent(tab: Tab, uri: Uri): Boolean
+
+        /** Sunucu kullanıcı adı/parola istiyor (HTTP 401); varsayılan: iptal. */
+        fun onHttpAuthRequest(tab: Tab, handler: android.webkit.HttpAuthHandler, host: String) =
+            handler.cancel()
+
+        /** Yenilenen sayfa bir form gönderimiydi; varsayılan: yeniden gönderme. */
+        fun onFormResubmission(tab: Tab, dontResend: android.os.Message, resend: android.os.Message) =
+            dontResend.sendToTarget()
 
         /**
          * WebView'in oluşturucu süreci öldü (çoğunlukla düşük bellekte
@@ -59,6 +67,8 @@ class OrbitWebViewClient(
             )
         }
     }
+
+    private val mainFrame = MainFrameUrl()
 
     /** Son kozmetik enjeksiyonun adresi ve hazırlanmış betiği (ana iş parçacığı). */
     private var cosmeticUrl: String? = null
@@ -84,6 +94,16 @@ class OrbitWebViewClient(
         }
         return request.requestHeaders["Accept"]?.contains("image/") == true
     }
+
+    /** 204: Chromium gezinmeyi iptal eder, önceki sayfa yerinde kalır. */
+    private fun noContent() = WebResourceResponse(
+        "application/octet-stream",
+        "utf-8",
+        204,
+        "No Content",
+        null,
+        java.io.ByteArrayInputStream(ByteArray(0))
+    )
 
     /** Sayaçları işleyip iptal yanıtını döndürür. */
     private fun blockedFor(request: WebResourceRequest, url: String, type: String): WebResourceResponse {
@@ -120,20 +140,23 @@ class OrbitWebViewClient(
             // 204: Chromium gezinmeyi işlemez; sekme önceki sayfada kalır.
             // Eskiden 200 + boş gövde, adresi dosya olan boş bir sayfa
             // açıyordu; oturum geri yüklenince indirme yeniden başlıyordu.
-            return WebResourceResponse(
-                "application/octet-stream",
-                "utf-8",
-                204,
-                "No Content",
-                null,
-                java.io.ByteArrayInputStream(ByteArray(0))
-            )
+            return noContent()
         }
         // `request.url` zaten çözümlenmiş bir `Uri`: metin ve ana bilgisayar
         // buradan bir kez okunur, aşağıdaki hiçbir adım adresi yeniden
         // ayrıştırmaz.
         val url = request.url.toString()
         val host = request.url.host
+        if (request.isForMainFrame) mainFrame.onRequest(url)
+        // WebView bu adresi sertifika hatasını bize sormadan açabilir ama bu
+        // sekmede geçerli bir istisna yok: istek ağa çıkmadan kesilir.
+        if (SslExceptions.hasSuspects) {
+            SslExceptions.suspect(tab.incognito, url)?.let { error ->
+                if (!request.isForMainFrame) return BLOCKED
+                view.post { onMainFrameSslError(url, error) }
+                return noContent()
+            }
+        }
         // Турбо: популярные CDN-библиотеки отдаются из локального кэша
         // (эффективное значение с учётом пер-сайт профиля). Özellik
         // kapalıyken tek bir `volatile` okumayla geçilir.
@@ -236,36 +259,71 @@ class OrbitWebViewClient(
     }
 
     /**
-     * Sertifika hatasında yükleme iptal edilir (varsayılan davranış). Eskiden
+     * Sertifika hatasında yükleme iptal edilir; yalnızca kullanıcının aynı
+     * yer ve aynı sertifika için verdiği istisna ([SslExceptions]) geçer. Eskiden
      * kullanıcıya hiçbir şey söylenmiyor, sayfa sessizce boş kalıyordu. Android
      * 7'den eski cihazların sertifika deposu Let's Encrypt (ISRG Root X1) gibi
      * yeni kökleri tanımadığı için bu, o cihazlarda sık görülüyor. Yalnızca
      * açılmaya çalışılan sayfanın kendisi için bildirilir; alt kaynaklar sessiz.
+     *
+     * Karar beklenirken [android.webkit.SslErrorHandler] elde tutulmaz: istek
+     * iptal edilir, kullanıcı devam ederse adres yeniden yüklenir.
      */
     override fun onReceivedSslError(
         view: WebView,
         handler: android.webkit.SslErrorHandler,
         error: android.net.http.SslError
     ) {
+        if (SslExceptions.isAllowed(tab.incognito, error)) {
+            handler.proceed()
+            return
+        }
         handler.cancel()
         val url = error.url.orEmpty()
-        val expected = tab.pendingUrl ?: tab.pageUrl
-        if (url.isNotEmpty() && (url == expected || UrlUtils.host(url) == UrlUtils.host(expected) &&
-                UrlUtils.host(url).isNotEmpty() && tab.pageUrl.isEmpty())
-        ) {
-            tab.sslError = error
-            callbacks.onMainFrameSslError(tab, url, error)
-        }
+        if (mainFrame.matches(url, tab.pageUrl)) onMainFrameSslError(url, error)
     }
+
+    private fun onMainFrameSslError(url: String, error: android.net.http.SslError) {
+        tab.sslError = error
+        tab.pageUrl = url
+        tab.pendingUrl = null
+        callbacks.onMainFrameSslError(tab, url, error)
+    }
+
+    override fun onReceivedHttpAuthRequest(
+        view: WebView,
+        handler: android.webkit.HttpAuthHandler,
+        host: String,
+        realm: String
+    ) = callbacks.onHttpAuthRequest(tab, handler, host)
+
+    override fun onFormResubmission(
+        view: WebView,
+        dontResend: android.os.Message,
+        resend: android.os.Message
+    ) = callbacks.onFormResubmission(tab, dontResend, resend)
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         val scheme = uri.scheme?.lowercase()
         // http/https dışındaki şemalar (tel:, mailto:, intent:, market:) sisteme devredilir.
         if (scheme != null && scheme != "http" && scheme != "https" && scheme != "about") {
-            return callbacks.onExternalIntent(uri)
+            // `intent:` herhangi bir uygulamayı açabilir: reklam betiği kendi
+            // kendine mağazaya atamasın diye dokunuş (ya da onun yönlendirmesi) aranır.
+            if (scheme == "intent" && !request.hasGesture() &&
+                !(android.os.Build.VERSION.SDK_INT >= 24 && request.isRedirect)
+            ) return true
+            return callbacks.onExternalIntent(tab, uri)
         }
         if (prefs.doNotTrack && withPrivacyHeaders(view, request)) return true
+        if (request.isForMainFrame) mainFrame.onRequest(uri.toString())
+        return false
+    }
+
+    /** Android 7'den eskilerde WebView yalnızca bu biçimi çağırır; adres izlemek için. */
+    @Deprecated("Deprecated in Java")
+    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+        if (UrlUtils.isHttp(url)) mainFrame.onRequest(url)
         return false
     }
 
@@ -339,7 +397,7 @@ class OrbitWebViewClient(
         // sayfada beyaz (karartma açık değilse). Bkz. `applyBaseBackground`.
         WebViewFactory.applyBaseBackground(view, prefs, blank = url == BLANK)
         tab.pageUrl = url
-        if (tab.sslError?.url != url) tab.sslError = null
+        if (!MainFrameUrl.same(tab.sslError?.url, url)) tab.sslError = null
         // Bekleyen adres yalnızca `pageUrl` boşken adres çubuğuna
         // düşer; gerçek gezinme başladığına göre artık gereksiz.
         tab.pendingUrl = null
@@ -381,6 +439,9 @@ class OrbitWebViewClient(
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        mainFrame.onCommit(url)
+        // Bir belge açıldı: görünen sayfa artık açılamamış olan değil.
+        tab.sslError = null
         // Tek sayfalık uygulamalarda adres yalnızca burada değişir.
         if (url != tab.pageUrl) {
             tab.pageUrl = url

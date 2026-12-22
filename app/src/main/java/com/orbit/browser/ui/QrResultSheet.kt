@@ -142,7 +142,7 @@ class QrResultSheet(
             // "orbit.example.com/x" gibi şemasız adresler.
             if (!text.contains(' ') && !text.contains('\n') && HOST_LIKE.matches(text) &&
                 android.util.Patterns.WEB_URL.matcher(text).matches()
-            ) return Content.Web("https://$text")
+            ) return Content.Web(com.orbit.browser.util.LocalHosts.defaultScheme(text) + text)
             return Content.Text(text)
         }
 

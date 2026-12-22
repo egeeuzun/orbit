@@ -17,7 +17,6 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import com.orbit.browser.R
-import java.security.MessageDigest
 import java.text.DateFormat
 
 /**
@@ -37,10 +36,17 @@ class SiteInfoSheet(
     private val permissions: com.orbit.browser.data.SitePermissions? = null,
     private val incognito: Boolean = false,
     /** Doluysa "Çerezler ve site verileri" bölümü gösterilir. */
-    private val siteData: SiteDataActions? = null
+    private val siteData: SiteDataActions? = null,
+    /** Sertifika hatasında "Geri dön" / "Yine de devam et" düğmeleri. */
+    private val certActions: CertActions? = null,
+    /** Kullanıcının devam ettiği sayfada istisnayı kaldırır. */
+    private val onRevoke: (() -> Unit)? = null
 ) {
 
-    enum class Security { SECURE, NOT_SECURE, CERT_ERROR }
+    /** [CERT_ERROR]: sayfa açılmadı. [CERT_EXCEPTION]: kullanıcı yine de devam etti. */
+    enum class Security { SECURE, NOT_SECURE, CERT_ERROR, CERT_EXCEPTION }
+
+    class CertActions(val onBack: () -> Unit, val onProceed: () -> Unit)
 
     class SiteDataActions(
         val cookieCount: Int,
@@ -52,7 +58,7 @@ class SiteInfoSheet(
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
 
-    fun show() {
+    fun show(): android.app.Dialog {
         val dialog = BottomSheetDialog(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -82,12 +88,20 @@ class SiteInfoSheet(
         val (title, sub) = when (state) {
             Security.SECURE -> R.string.conn_secure to context.getString(R.string.conn_secure_sub)
             Security.NOT_SECURE -> R.string.conn_not_secure to context.getString(R.string.conn_not_secure_sub)
-            Security.CERT_ERROR -> R.string.conn_cert_error to errorText(context, error, host)
+            Security.CERT_ERROR -> R.string.conn_cert_error to
+                errorText(context, error) + "\n\n" + context.getString(R.string.ssl_err_footer)
+            Security.CERT_EXCEPTION -> R.string.conn_cert_exception to
+                (error?.let { errorText(context, it) + "\n\n" } ?: "") + context.getString(R.string.conn_cert_exception_sub)
         }
         root.addView(text(context.getString(title), 16f, colorFor(state), bold = true).apply {
             setPadding(0, dp(18), 0, 0)
         })
         root.addView(text(sub, 14f, onVariant).apply { setPadding(0, dp(6), 0, 0) })
+        if (state == Security.CERT_ERROR && com.orbit.browser.util.LocalHosts.isLocal(host)) {
+            root.addView(text(context.getString(R.string.ssl_err_local), 14f, onSurface).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        }
 
         // Sertifika ayrıntıları: düğmeyle açılır.
         val cert = certificate ?: error?.certificate
@@ -110,7 +124,7 @@ class SiteInfoSheet(
             if (from != null && to != null) {
                 row(R.string.cert_validity, context.getString(R.string.cert_validity_range, fmt.format(from), fmt.format(to)))
             }
-            fingerprint(cert)?.let { fp ->
+            com.orbit.browser.browser.SslExceptions.fingerprint(cert)?.let { fp ->
                 row(R.string.cert_sha256, fp)
                 (details.getChildAt(details.childCount - 1) as TextView).typeface = Typeface.MONOSPACE
             }
@@ -130,6 +144,15 @@ class SiteInfoSheet(
             root.addView(text(context.getString(R.string.cert_none), 14f, onVariant).apply { setPadding(0, dp(12), 0, 0) })
         }
 
+        certActions?.let { addCertActions(root, dialog, it, cert) }
+        if (onRevoke != null) {
+            root.addView(text(context.getString(R.string.ssl_revoke), 15f, primary, bold = true).apply {
+                setPadding(0, dp(12), 0, dp(12))
+                background = selectable()
+                setOnClickListener { dialog.dismiss(); onRevoke.invoke() }
+            })
+        }
+
         if (permissions != null && host.isNotEmpty()) addPermissions(root, permissions, onSurface, onVariant, primary)
         siteData?.let { addSiteData(root, dialog, it, onSurface, onVariant, primary) }
 
@@ -145,6 +168,29 @@ class SiteInfoSheet(
         dialog.behavior.skipCollapsed = true
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.show()
+        return dialog
+    }
+
+    /**
+     * Güvenli seçenek öne çıkar, devam etmek ikincildir. Parmak izi
+     * okunamayan sertifikada devam seçeneği hiç sunulmaz: istisna tek bir
+     * sertifikaya bağlanamazdı.
+     */
+    private fun addCertActions(root: LinearLayout, dialog: BottomSheetDialog, actions: CertActions, cert: SslCertificate?) {
+        fun add(style: Int, label: Int, onClick: () -> Unit) = com.google.android.material.button.MaterialButton(
+            context, null, style
+        ).apply {
+            setText(label)
+            setOnClickListener { dialog.dismiss(); onClick() }
+            root.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        root.addView(View(context), LinearLayout.LayoutParams(0, dp(12)))
+        add(com.google.android.material.R.attr.materialButtonStyle, R.string.ssl_go_back, actions.onBack)
+        if (com.orbit.browser.browser.SslExceptions.fingerprint(cert) == null) return
+        // Metin düğmesi `borderlessButtonStyle`: çerçevesiz ve soluk.
+        add(androidx.appcompat.R.attr.borderlessButtonStyle, R.string.ssl_proceed, actions.onProceed)
+            .setTextColor(MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurfaceVariant))
     }
 
     /**
@@ -303,13 +349,13 @@ class SiteInfoSheet(
         fun iconFor(state: Security) = when (state) {
             Security.SECURE -> R.drawable.ic_lock
             Security.NOT_SECURE -> R.drawable.ic_info_outline
-            Security.CERT_ERROR -> R.drawable.ic_warning
+            Security.CERT_ERROR, Security.CERT_EXCEPTION -> R.drawable.ic_warning
         }
 
         fun colorFor(state: Security) = when (state) {
             Security.SECURE -> Color.parseColor("#16A34A")
             Security.NOT_SECURE -> Color.parseColor("#EA580C")
-            Security.CERT_ERROR -> Color.parseColor("#DC2626")
+            Security.CERT_ERROR, Security.CERT_EXCEPTION -> Color.parseColor("#DC2626")
         }
 
         /** "Ortak ad (Kuruluş)"; boş alanlar atlanır. */
@@ -328,7 +374,7 @@ class SiteInfoSheet(
          * Sertifika hatasının kullanıcıya anlatılması. Birden çok hata varsa
          * en açıklayıcısı seçilir (tarih > alan adı > güvenilmeyen kök).
          */
-        fun errorText(context: Context, error: SslError?, host: String): String {
+        fun errorText(context: Context, error: SslError?): String {
             val cert = error?.certificate
             val fmt = DateFormat.getDateInstance(DateFormat.MEDIUM)
             // WebView (Chromium) süresi dolmuş sertifikayı da yalnızca
@@ -354,22 +400,7 @@ class SiteInfoSheet(
                         if (android.os.Build.VERSION.SDK_INT < 25) "\n" + context.getString(R.string.ssl_error_old_android) else ""
                 else -> context.getString(R.string.ssl_err_invalid)
             }
-            return reason + "\n\n" + context.getString(R.string.ssl_err_footer)
-        }
-
-        /** SHA-256 parmak izi, iki noktalı onaltılık. */
-        fun fingerprint(cert: SslCertificate): String? = try {
-            val der: ByteArray? = if (android.os.Build.VERSION.SDK_INT >= 29) {
-                cert.x509Certificate?.encoded
-            } else {
-                SslCertificate.saveState(cert)?.getByteArray("x509-certificate")
-            }
-            der?.let { bytes ->
-                MessageDigest.getInstance("SHA-256").digest(bytes)
-                    .joinToString(":") { "%02X".format(it) }
-            }
-        } catch (_: Throwable) {
-            null
+            return reason
         }
     }
 }

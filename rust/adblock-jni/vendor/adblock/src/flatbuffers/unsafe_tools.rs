@@ -2,8 +2,10 @@
 
 use crate::filters::flatbuffer_generated::fb;
 
+use std::panic::{RefUnwindSafe, UnwindSafe};
+
 // Minimum alignment for the beginning of the flatbuffer data.
-const MIN_ALIGNMENT: usize = 8;
+pub(crate) const MIN_ALIGNMENT: usize = 8;
 
 /// Converts a flatbuffers Vector to a slice.
 /// # Safety
@@ -36,17 +38,19 @@ pub fn fb_vector_to_slice<T>(vector: flatbuffers::Vector<'_, T>) -> &[T] {
 // or from a builder that have just been used to construct the flatbuffer
 // Invariants:
 // 1. self.data() is a flatbuffer root safe to read without the verifier. It was checked in
-//    `from_raw` or accepted by `Engine::deserialize` after
-//    the same-version DAT checksum matched.
+//    `from_raw` or `from_owned_bytes`, or accepted by `Engine::deserialize` or
+//    `Engine::deserialize_from_owner` after the same-version DAT checksum matched.
 // 2. self.data() is aligned to MIN_ALIGNMENT bytes.
 //    This is necessary for fb_vector_to_slice.
+pub(crate) type BytesOwner = Box<dyn AsRef<[u8]> + Send + Sync>;
+
 // ORBIT PATCH: the bytes may live outside the crate (e.g. a read-only
 // memory-mapped cache file) instead of an owned copy. See
 // `Engine::deserialize_external`. The owner must keep the address of its
 // bytes stable for its whole lifetime (true for `Vec`, `Box<[u8]>`, mmaps).
 enum Storage {
     Owned(Vec<u8>),
-    External(Box<dyn AsRef<[u8]> + Send + Sync>),
+    External(BytesOwner),
 }
 
 impl Storage {
@@ -68,16 +72,14 @@ pub(crate) struct VerifiedFlatbufferMemory {
     start: usize,
 }
 
+/// Required for `Engine: UnwindSafe`.
+impl UnwindSafe for VerifiedFlatbufferMemory {}
+/// Required for `Engine: UnwindSafe`.
+impl RefUnwindSafe for VerifiedFlatbufferMemory {}
+
 impl VerifiedFlatbufferMemory {
     pub(crate) fn from_raw(data: &[u8]) -> Result<Self, flatbuffers::InvalidFlatbuffer> {
-        let memory = Self::from_raw_unchecked(data);
-
-        // Verify that the data is a valid flatbuffer.
-        #[cfg(test)]
-        root_as_engine_calls::record();
-        let _ = fb::root_as_engine(memory.data())?;
-
-        Ok(memory)
+        Self::from_raw_unchecked(data).verified()
     }
 
     // Creates a new VerifiedFlatbufferMemory from a builder.
@@ -113,12 +115,24 @@ impl VerifiedFlatbufferMemory {
         memory
     }
 
-    pub(crate) fn root(&self) -> fb::Engine<'_> {
-        unsafe { fb::root_as_engine_unchecked(self.data()) }
+    // Uses `raw_data[start..]` in place if it is aligned to MIN_ALIGNMENT bytes, copies otherwise.
+    pub(crate) fn from_owned_bytes(
+        raw_data: BytesOwner,
+        start: usize,
+    ) -> Result<Self, flatbuffers::InvalidFlatbuffer> {
+        Self::from_owned_bytes_unchecked(raw_data, start).verified()
     }
 
-    pub fn data(&self) -> &[u8] {
-        &self.raw_data.bytes()[self.start..]
+    // The caller must already know the data satisfies invariant 1.
+    pub(crate) fn from_owned_bytes_unchecked(raw_data: BytesOwner, start: usize) -> Self {
+        let data = &(*raw_data).as_ref()[start..];
+        if !(data.as_ptr() as usize).is_multiple_of(MIN_ALIGNMENT) {
+            return Self::from_raw_unchecked(data);
+        }
+        Self {
+            raw_data: Storage::External(raw_data),
+            start,
+        }
     }
 
     // ORBIT PATCH: wraps `owner.as_ref()[start..]` without copying.
@@ -126,9 +140,9 @@ impl VerifiedFlatbufferMemory {
     // the caller can fall back to the copying path.
     // The caller must already know the data satisfies invariant 1.
     pub(crate) fn from_external_unchecked(
-        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
+        owner: BytesOwner,
         start: usize,
-    ) -> Result<Self, Box<dyn AsRef<[u8]> + Send + Sync>> {
+    ) -> Result<Self, BytesOwner> {
         let ptr = (*owner).as_ref().as_ptr() as usize + start;
         if start > (*owner).as_ref().len() || !ptr.is_multiple_of(MIN_ALIGNMENT) {
             return Err(owner);
@@ -141,17 +155,30 @@ impl VerifiedFlatbufferMemory {
 
     // ORBIT PATCH: as above, but runs the FlatBuffer verifier.
     pub(crate) fn from_external(
-        owner: Box<dyn AsRef<[u8]> + Send + Sync>,
+        owner: BytesOwner,
         start: usize,
-    ) -> Result<Result<Self, Box<dyn AsRef<[u8]> + Send + Sync>>, flatbuffers::InvalidFlatbuffer>
-    {
+    ) -> Result<Result<Self, BytesOwner>, flatbuffers::InvalidFlatbuffer> {
         match Self::from_external_unchecked(owner, start) {
-            Ok(memory) => {
-                let _ = fb::root_as_engine(memory.data())?;
-                Ok(Ok(memory))
-            }
+            Ok(memory) => Ok(Ok(memory.verified()?)),
             Err(owner) => Ok(Err(owner)),
         }
+    }
+
+    // Verify that the data is a valid flatbuffer.
+    fn verified(self) -> Result<Self, flatbuffers::InvalidFlatbuffer> {
+        #[cfg(test)]
+        root_as_engine_calls::record();
+        let _ = fb::root_as_engine(self.data())?;
+
+        Ok(self)
+    }
+
+    pub(crate) fn root(&self) -> fb::Engine<'_> {
+        unsafe { fb::root_as_engine_unchecked(self.data()) }
+    }
+
+    pub fn data(&self) -> &[u8] {
+        &self.raw_data.bytes()[self.start..]
     }
 }
 

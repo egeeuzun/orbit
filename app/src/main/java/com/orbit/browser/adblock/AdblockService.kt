@@ -823,8 +823,13 @@ class AdblockService private constructor(context: Context) {
          *     eşleyerek kullanır (bkz. lib.rs `nativeFromCacheFile`).
          * v5: 3 bayt dolgu yerine 19 baytlık Orbit başlığı (uzunluk +
          *     xxHash32); bozuk ya da kısalmış dosya yüklemede reddedilir.
+         * v6: adblock 0.13.11 — veri biçimi 9 → 10 (DAT başlığı 29 → 32
+         *     bayt); Orbit başlığı da hizalama için 19 → 24 bayt. Eski dosya
+         *     zaten reddedilirdi; ayrıca eski sürüm sınıf/id dizini büyürken
+         *     bazı genel gizleme kurallarını kaybediyordu, yeniden derlemeyle
+         *     geri gelirler.
          */
-        private const val ENGINE_FORMAT = "v5"
+        private const val ENGINE_FORMAT = "v6"
 
         private const val BUNDLED_LIST = "default_filters.txt"
         private const val UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000

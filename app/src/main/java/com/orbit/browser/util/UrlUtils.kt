@@ -26,6 +26,9 @@ object UrlUtils {
 
         if (hasScheme) return text
 
+        // Modem arayüzü gibi yerel cihazlar çoğunlukla yalnızca http sunar.
+        if (LocalHosts.looksLikeAddress(text)) return LocalHosts.defaultScheme(text) + text
+
         val looksLikeHost = !text.contains(' ') &&
             (Patterns.WEB_URL.matcher(text).matches() || text.matches(IP_PORT))
 

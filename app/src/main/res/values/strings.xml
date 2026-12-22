@@ -177,6 +177,7 @@
     <string name="url_bar_auto">Automatic</string>
     <string name="url_bar_top">Top</string>
     <string name="url_bar_bottom">Bottom</string>
+    <string name="pref_bookmarks_bar_sum">Below the address bar in the tablet layout, when you have bookmarks</string>
     <string name="pref_reset_shortcuts">Reset home shortcuts</string>
     <string name="pref_reset_shortcuts_sum">Deletes the shortcuts you added and brings back the ones you removed</string>
     <string name="shortcuts_reset_done">Home shortcuts reset</string>
@@ -275,6 +276,10 @@
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="entry_delete">Delete</string>
+    <string name="bookmarks_bar">Bookmarks bar</string>
+    <string name="bookmarks_bar_all">All bookmarks</string>
+    <string name="bookmarks_bar_hide">Hide bookmarks bar</string>
+    <string name="bookmarks_bar_hidden">Bookmarks bar hidden. You can turn it back on in Settings.</string>
     <string name="data_cleared">Browsing data cleared</string>
     <string name="clear_data_title">Clear browsing data?</string>
     <string name="clear_data_message">Cookies, site data, cache and history will be deleted. You will be signed out of all sites.</string>
@@ -314,7 +319,14 @@
     <string name="ssl_err_untrusted">The certificate was issued by an authority this device does not trust.</string>
     <string name="ssl_err_date">The certificate\'s dates are invalid. Check your device\'s date and time.</string>
     <string name="ssl_err_invalid">The site\'s certificate is invalid.</string>
-    <string name="ssl_err_footer">To protect your information, Orbit did not open the page.</string>
+    <string name="ssl_err_footer">To protect your information, Orbit did not open the page. If you continue, others on the network may be able to read or alter what you send, including passwords.</string>
+    <string name="ssl_err_local">This looks like a device on your local network. Routers and similar devices often use a certificate they signed themselves, so this warning is common. Continue only if you trust the network you are on.</string>
+    <string name="ssl_go_back">Go back</string>
+    <string name="ssl_proceed">Continue anyway (unsafe)</string>
+    <string name="conn_cert_exception">Certificate not trusted</string>
+    <string name="conn_cert_exception_sub">You chose to continue despite this warning. Others on the network may be able to read or alter what you send. The choice is forgotten when Orbit closes.</string>
+    <string name="ssl_revoke">Stop trusting this certificate</string>
+    <string name="ssl_revoked">Orbit will ask again before opening this site</string>
     <string name="perm_prompt_title">%1$s wants to use</string>
     <string name="perm_allow">Allow</string>
     <string name="perm_block">Block</string>
@@ -395,4 +407,28 @@
     <string name="qr_copied">Copied</string>
     <string name="qr_close">Close</string>
     <string name="qr_wifi_copy_password">Copy password</string>
+
+    <!-- Link menu, tab history, sign-in -->
+    <string name="link_open_new_tab">Open in new tab</string>
+    <string name="link_open_private_tab">Open in private tab</string>
+    <string name="link_copy">Copy link address</string>
+    <string name="link_copy_text">Copy link text</string>
+    <string name="link_download">Download link</string>
+    <string name="link_share">Share link</string>
+    <string name="image_open_new_tab">Open image in new tab</string>
+    <string name="image_download">Download image</string>
+    <string name="image_copy_address">Copy image address</string>
+    <string name="tab_opened">Opened in a new tab</string>
+    <string name="tab_switch">Switch</string>
+    <string name="reopen_closed_tab">Reopen closed tab</string>
+    <string name="show_full_history">Show full history</string>
+    <string name="paste_and_go">Paste and go</string>
+    <string name="auth_title">Sign in</string>
+    <string name="auth_message">%1$s requires a username and password.</string>
+    <string name="auth_user">Username</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="resubmit_title">Resend form?</string>
+    <string name="resubmit_message">This page was loaded with information you submitted. Reloading sends it again, which can repeat an action such as a purchase.</string>
+    <string name="resubmit_send">Resend</string>
 </resources>

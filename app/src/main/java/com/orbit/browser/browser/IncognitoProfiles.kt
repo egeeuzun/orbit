@@ -97,6 +97,9 @@ object IncognitoProfiles {
         com.orbit.browser.data.SitePermissions.clearIncognito()
         val name = sessionName
         sessionName = null
+        if (SslExceptions.endPrivateSession(sharedNetwork = !supported) && !supported) {
+            clearSslPreferences(context)
+        }
         if (!supported) {
             // Ayrı profil yok: gizli sekme varsayılan profilin önbelleğine
             // yazdı. Canlı WebView'deki eski davranışla aynı şekilde temizlenir.
@@ -131,15 +134,27 @@ object IncognitoProfiles {
      * profildeki kalıntı bir sonraki açılışta [purgeStale] ile profil
      * dizininin tamamıyla birlikte gider.
      */
-    private fun clearHttpCache(context: Context, profileName: String?) {
+    private fun clearHttpCache(context: Context, profileName: String?) =
+        withTemporaryWebView(context, profileName) { it.clearCache(true) }
+
+    /**
+     * WebView'in sakladığı sertifika kararlarını (`SslErrorHandler.proceed`)
+     * varsayılan profilde ve açık gizli oturumun profilinde siler.
+     */
+    fun clearSslPreferences(context: Context) {
+        withTemporaryWebView(context, null) { it.clearSslPreferences() }
+        sessionName?.let { name -> withTemporaryWebView(context, name) { it.clearSslPreferences() } }
+    }
+
+    private fun withTemporaryWebView(context: Context, profileName: String?, action: (WebView) -> Unit) {
         var temp: WebView? = null
         try {
             temp = WebView(context)
             // Profil, WebView'e başka hiçbir şey yapılmadan önce bağlanmalı.
             if (profileName != null) WebViewCompat.setProfile(temp, profileName)
-            temp.clearCache(true)
+            action(temp)
         } catch (t: Throwable) {
-            Log.w(TAG, "Gizli profilin önbelleği silinemedi", t)
+            Log.w(TAG, "Profil verisi silinemedi", t)
         } finally {
             try {
                 temp?.destroy()

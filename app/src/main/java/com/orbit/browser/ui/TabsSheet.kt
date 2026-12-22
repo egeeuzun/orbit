@@ -32,7 +32,9 @@ class TabsSheet(
     private val onSelect: (Tab) -> Unit,
     private val onClose: (Tab) -> Unit,
     private val onNew: (incognito: Boolean) -> Unit,
-    private val onCloseAll: () -> Unit
+    private val onCloseAll: () -> Unit,
+    private val canReopen: () -> Boolean,
+    private val onReopen: () -> Unit
 ) {
 
     fun show() {
@@ -80,9 +82,15 @@ class TabsSheet(
             }
             setOnClickListener { anchor ->
                 androidx.appcompat.widget.PopupMenu(context, anchor).apply {
+                    val reopen = menu.add(R.string.reopen_closed_tab).setEnabled(canReopen())
                     menu.add(R.string.close_all_tabs)
-                    setOnMenuItemClickListener {
-                        confirmCloseAll(dialog)
+                    setOnMenuItemClickListener { item ->
+                        if (item === reopen) {
+                            onReopen()
+                            dialog.dismiss()
+                        } else {
+                            confirmCloseAll(dialog)
+                        }
                         true
                     }
                 }.show()

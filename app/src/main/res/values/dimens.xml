@@ -29,4 +29,8 @@
     <dimen name="tab_strip_item_height">36dp</dimen>
     <dimen name="tab_strip_item_min_width">120dp</dimen>
     <dimen name="tab_strip_item_max_width">240dp</dimen>
+
+    <!-- Tablet yer imleri çubuğu (adres çubuğunun altında). -->
+    <dimen name="bookmarks_bar_height">36dp</dimen>
+    <dimen name="bookmarks_bar_title_max_width">160dp</dimen>
 </resources>

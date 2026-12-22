@@ -82,6 +82,16 @@ class DownloadTask(
             if (code !in 200..299) throw IOException("HTTP $code")
             item.etag = c.getHeaderField("ETag")
             item.lastModified = c.getHeaderField("Last-Modified")
+            // Bağlantı menüsünden başlayan indirmede tür önceden bilinmez:
+            // uzantısız adres ".bin" adını alır, gerçek ad burada öğrenilir.
+            val unknownType = item.mimeType?.endsWith("octet-stream") ?: true
+            if (item.target == null && unknownType && item.fileName.endsWith(".bin")) {
+                val type = c.getHeaderField("Content-Type")?.substringBefore(';')?.trim()
+                item.mimeType = type
+                item.fileName = android.webkit.URLUtil.guessFileName(
+                    item.resolvedUrl ?: item.url, c.getHeaderField("Content-Disposition"), type
+                )
+            }
             val total: Long
             if (code == 206) {
                 // "bytes 0-1234/1235"
