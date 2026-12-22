@@ -53,6 +53,9 @@ class DownloadItem(
         get() = if (state == State.DONE && total >= 0) total
         else synchronized(segments) { segments.sumOf { it.done } }
 
+    /** `blob:` / `data:`: kaynak sayfayla birlikte yok olur, yeniden indirilemez. */
+    val isLocal: Boolean get() = LocalDownloads.handles(url)
+
     val isActive: Boolean get() = state == State.QUEUED || state == State.RUNNING
 
     fun toJson(): JSONObject = JSONObject().apply {

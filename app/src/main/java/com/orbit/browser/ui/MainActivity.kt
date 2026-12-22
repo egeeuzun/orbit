@@ -58,6 +58,7 @@ import com.orbit.browser.data.Prefs
 import com.orbit.browser.databinding.ActivityMainBinding
 import com.orbit.browser.databinding.ActivityMainTopBinding
 import com.orbit.browser.databinding.ViewLoadErrorBinding
+import com.orbit.browser.download.LocalDownloads
 import com.orbit.browser.media.MediaKeepAliveService
 import com.orbit.browser.media.MediaPlaybackTracker
 import com.orbit.browser.util.UrlUtils
@@ -3270,6 +3271,10 @@ class MainActivity : AppCompatActivity(),
         source: com.orbit.browser.browser.OrbitWebView,
         referer: String? = source.url
     ) {
+        if (LocalDownloads.handles(url)) {
+            startLocalDownload(url, contentDisposition, mimeType, source)
+            return
+        }
         // Android 6–9: Orbit'in yöneticisi İndirilenler'e yazmak için izin ister;
         // verilmezse indirme sistem yöneticisine düşer.
         if (prefs.builtinDownloader && !com.orbit.browser.download.DownloadTarget.canWrite(this) &&
@@ -3295,6 +3300,37 @@ class MainActivity : AppCompatActivity(),
         // önceki sayfaya döner. WebView kendi geri çağrısında yok edilmesin
         // diye bir tur sonra.
         val tab = tabs.tabs.firstOrNull { it.webView === source } ?: return
+        binding.webContainer.post {
+            if (isFinishing) return@post
+            tabs.onDownloadStarted(tab)
+            refreshChromeNow()
+        }
+    }
+
+    /** `blob:` / `data:` indirmesi (bkz. [LocalDownloads]). */
+    private fun startLocalDownload(url: String, contentDisposition: String?, mimeType: String?, source: OrbitWebView) {
+        val tab = tabs.tabs.firstOrNull { it.webView === source }
+        // İndirme için açılmış boş sekmede blob yok; onu açan sayfada okunur.
+        val reader = if (source.committedUrl != null) source else tab?.opener?.webView ?: source
+        val job = LocalDownloads.prepare(this, reader, url, contentDisposition, mimeType) ?: return
+        val begin = {
+            if (!com.orbit.browser.download.DownloadTarget.canWrite(this)) {
+                job.fail(R.string.download_storage_denied)
+            } else job.start()?.let { item ->
+                openWhenDone(item, tab)
+                toast(getString(R.string.download_started))
+            }
+            Unit
+        }
+        if (!com.orbit.browser.download.DownloadTarget.canWrite(this) &&
+            android.os.Build.VERSION.SDK_INT in 23..28 &&
+            android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED
+        ) {
+            pendingDownload = begin
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else begin()
+        // Blob'un okunduğu sayfasız sekme kapatılmaz; okuma yarıda kalırdı.
+        if (tab == null || reader === source && source.committedUrl == null && url.startsWith("blob:")) return
         binding.webContainer.post {
             if (isFinishing) return@post
             tabs.onDownloadStarted(tab)

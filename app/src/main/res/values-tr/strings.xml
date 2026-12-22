@@ -386,6 +386,9 @@
     <string name="download_state_paused">Duraklatıldı</string>
     <string name="download_state_canceled">İptal edildi</string>
     <string name="download_file_missing">Dosya artık yok</string>
+    <string name="download_blob_failed">Dosya sayfadan okunamadı</string>
+    <string name="download_page_closed">İndirme bitmeden sayfa kapandı ya da değişti</string>
+    <string name="download_storage_denied">Dosyayı kaydetmek için depolama izni gerekli</string>
     <string name="download_no_app">Bu dosyayı açabilecek uygulama yok</string>
     <string name="download_remove_from_list">Listeden kaldır</string>
     <string name="download_delete_file">Dosyayı sil</string>

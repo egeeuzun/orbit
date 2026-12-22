@@ -126,6 +126,8 @@ object WebViewFactory {
         web.addJavascriptInterface(bridge, "OrbitCosmetic")
         // Sayfa içi çeviri köprüsü; kullanıcı çeviriyi başlatmadıkça hiçbir isteği kabul etmez.
         PageTranslator.attach(web)
+        // blob:/data: indirmeleri; anahtarsız istek kabul etmez.
+        com.orbit.browser.download.LocalDownloads.attach(web)
         // Arka planda süreci canlı tutan bildirim yalnızca gerçekten ses
         // çalınırken çıksın diye sayfanın oynatma durumu izlenir.
         MediaPlaybackTracker.attach(web)
@@ -572,6 +574,7 @@ object WebViewFactory {
      */
     fun destroyDead(web: WebView) {
         PageTranslator.of(web)?.onNewDocument()
+        com.orbit.browser.download.LocalDownloads.detach(web)
         MediaPlaybackTracker.detach(web)
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
@@ -582,6 +585,7 @@ object WebViewFactory {
         web.onPause()
         web.removeJavascriptInterface("OrbitCosmetic")
         PageTranslator.detach(web)
+        com.orbit.browser.download.LocalDownloads.detach(web)
         MediaPlaybackTracker.detach(web)
         // İstemciler Tab ve MainActivity'ye referans taşır; yok edilen WebView'e
         // bağlı kalan her geri çağrı o nesneleri bir sonraki GC'ye kadar tutar.

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.orbit.browser.R
 import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -25,12 +26,14 @@ object DownloadStore {
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "download-store").apply { isDaemon = true } }
     @Volatile private var loaded = false
     private lateinit var file: File
+    private lateinit var app: Context
 
     @Synchronized
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        file = File(context.applicationContext.filesDir, FILE)
+        app = context.applicationContext
+        file = File(app.filesDir, FILE)
         try {
             if (file.exists()) {
                 val arr = JSONArray(file.readText())
@@ -39,6 +42,12 @@ object DownloadStore {
                     // Süreç öldüyse yarıda kalan indirmeler duraklatılmış sayılır.
                     if (item.isActive) item.state = DownloadItem.State.PAUSED
                     items.add(item)
+                    // Yerel indirme sürdürülemez: yarım dosyası da kalmasın.
+                    if (item.isLocal && item.state == DownloadItem.State.PAUSED) {
+                        item.state = DownloadItem.State.FAILED
+                        item.error = app.getString(R.string.download_page_closed)
+                        deleteFiles(listOf(item))
+                    }
                 }
             }
         } catch (t: Throwable) {
@@ -61,8 +70,20 @@ object DownloadStore {
     }
 
     fun removeFinished() {
-        items.removeAll { !it.isActive && it.state != DownloadItem.State.PAUSED }
+        val finished = items.filter { !it.isActive && it.state != DownloadItem.State.PAUSED }
+        items.removeAll(finished.toSet())
         changed(persist = true)
+        // Başarısız / iptal edilenlerin yarım dosyaları listeyle birlikte gider.
+        deleteFiles(finished.filter { it.state != DownloadItem.State.DONE })
+    }
+
+    private fun deleteFiles(list: List<DownloadItem>) {
+        if (list.isEmpty()) return
+        io.execute {
+            val target = DownloadTarget(app)
+            list.forEach { target.delete(it) }
+            save()
+        }
     }
 
     /** Durum değişti: dinleyicilere bildir, istenirse diske yaz. */

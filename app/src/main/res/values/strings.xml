@@ -407,6 +407,9 @@
     <string name="download_state_paused">Paused</string>
     <string name="download_state_canceled">Canceled</string>
     <string name="download_file_missing">The file no longer exists</string>
+    <string name="download_blob_failed">Couldn\'t read the file from the page</string>
+    <string name="download_page_closed">The page was closed or changed before the download finished</string>
+    <string name="download_storage_denied">Storage permission is needed to save this file</string>
     <string name="download_no_app">No app can open this file</string>
     <string name="download_remove_from_list">Remove from list</string>
     <string name="download_delete_file">Delete file</string>

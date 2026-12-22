@@ -204,6 +204,8 @@ class DownloadsActivity : AppCompatActivity() {
                 }
                 State.DONE -> action.visibility = View.GONE
             }
+            // blob:/data: duraklatılamaz ve yeniden denenemez.
+            if (item.isLocal) action.visibility = View.GONE
             close.setOnClickListener {
                 if (running) Downloads.cancel(ctx, item.id) else confirmRemove(item)
             }
