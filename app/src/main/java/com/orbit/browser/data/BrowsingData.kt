@@ -4,8 +4,10 @@ import android.content.Context
 import java.io.File
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import com.orbit.browser.browser.FaviconStore
 import com.orbit.browser.browser.IncognitoProfiles
 import com.orbit.browser.browser.SslExceptions
+import com.orbit.browser.util.UrlUtils
 
 /** Çerezler, yerel depolama, geçmiş ve önbellek dosyaları. */
 object BrowsingData {
@@ -20,8 +22,18 @@ object BrowsingData {
         generation++
     }
 
+    /** Geçmiş ve ondan kalan izler; yer imi ve sabit kısayol ikonları kalır. */
+    fun clearHistory(context: Context) {
+        forgetClosedTabs()
+        val db = BrowserDb.get(context)
+        db.clearHistory()
+        val pinned = Prefs(context).pinnedShortcuts
+        FaviconStore.clear(context) {
+            (db.bookmarks() + pinned).mapTo(HashSet()) { UrlUtils.host(it.url) }
+        }
+    }
+
     fun clear(context: Context, clearHistory: Boolean = true) {
-        if (clearHistory) forgetClosedTabs()
         CookieManager.getInstance().apply {
             removeAllCookies(null)
             flush()
@@ -29,7 +41,7 @@ object BrowsingData {
         WebStorage.getInstance().deleteAllData()
         // Sertifika istisnaları: Orbit'in listesi ve WebView'in kendi kararı.
         if (SslExceptions.clear()) IncognitoProfiles.clearSslPreferences(context)
-        if (clearHistory) BrowserDb.get(context).clearHistory()
+        if (clearHistory) clearHistory(context)
         discardCache(context)
     }
 

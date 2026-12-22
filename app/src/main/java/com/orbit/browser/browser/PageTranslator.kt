@@ -59,23 +59,24 @@ class PageTranslator private constructor(web: WebView) {
         @JavascriptInterface
         fun request(token: Int, id: Int, payload: String) {
             val s = session ?: return
-            if (token != s.token || payload.length > MAX_PAYLOAD) {
-                fail(id)
+            if (token != s.token) return
+            if (payload.length > MAX_PAYLOAD) {
+                fail(id, s)
                 return
             }
             if (queued.incrementAndGet() > MAX_QUEUED) {
                 queued.decrementAndGet()
-                fail(id)
+                fail(id, s)
                 return
             }
             net.execute {
                 try {
                     val texts = JSONArray(payload)
                     val result = if (session === s) translate(texts, s) else null
-                    if (result == null) fail(id) else push(id, s, result)
+                    if (result == null) fail(id, s) else push(id, s, result)
                 } catch (t: Throwable) {
                     Log.w(TAG, "çeviri başarısız: ${t.message}")
-                    fail(id)
+                    fail(id, s)
                 } finally {
                     queued.decrementAndGet()
                 }
@@ -100,7 +101,11 @@ class PageTranslator private constructor(web: WebView) {
         }
         val token = tokens.incrementAndGet()
         session = Session(token, source, targetLang)
-        web.evaluateJavascript("$script\n;window.__orbitTr&&window.__orbitTr.start($token);", null)
+        web.evaluateJavascript(
+            // Açık çeviri varsa önce özgün metne dönülür: çevrilmiş bloklar
+            // işaretli kaldığı için yeni dile hiç çevrilmiyordu.
+            "window.__orbitTr&&window.__orbitTr.restore();\n$script\n;window.__orbitTr&&window.__orbitTr.start($token);", null
+        )
     }
 
     fun restore() {
@@ -120,9 +125,10 @@ class PageTranslator private constructor(web: WebView) {
         }
     }
 
-    private fun fail(id: Int) {
+    private fun fail(id: Int, s: Session) {
         main.post {
-            target.get()?.evaluateJavascript("window.__orbitTr&&window.__orbitTr.fail($id);", null)
+            // Eski oturumun hatası yenisindeki aynı numaralı isteği düşürmesin.
+            if (session === s) target.get()?.evaluateJavascript("window.__orbitTr&&window.__orbitTr.fail($id);", null)
         }
     }
 

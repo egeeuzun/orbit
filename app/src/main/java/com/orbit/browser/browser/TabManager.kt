@@ -559,6 +559,8 @@ class TabManager(
         tab.webView = null
         // Yeni WebView adresi yeniden dener; hata sürerse yeniden bildirilir.
         tab.loadError = null
+        // Yarım kalan yükleme WebView'le birlikte bitti.
+        tab.progress = 100
         // Uyutulan sekmenin durumu [Tab.savedState]'te; ölümde ise çağıran
         // paketi önceden alır. Her iki durumda ikinci kopya tutulmaz.
         tab.lastGoodState = null
