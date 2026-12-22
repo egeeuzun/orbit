@@ -1,0 +1,23 @@
+# Açılış yolundaki sınıflar: Android bunları kurulumda önceden derler.
+HSPLcom/orbit/browser/OrbitApp;->**(**)**
+HSPLcom/orbit/browser/AppVisibility;->**(**)**
+HSPLcom/orbit/browser/ui/MainActivity;->**(**)**
+HSPLcom/orbit/browser/ui/HomeView;->**(**)**
+HSPLcom/orbit/browser/ui/HomeView$**;->**(**)**
+HSPLcom/orbit/browser/ui/SystemBars;->**(**)**
+HSPLcom/orbit/browser/ui/SystemBars$**;->**(**)**
+HSPLcom/orbit/browser/data/Prefs;->**(**)**
+HSPLcom/orbit/browser/data/Prefs$**;->**(**)**
+HSPLcom/orbit/browser/data/BrowserDb;->**(**)**
+HSPLcom/orbit/browser/data/BrowserDb$**;->**(**)**
+HSPLcom/orbit/browser/browser/TabManager;->**(**)**
+HSPLcom/orbit/browser/browser/TabManager$**;->**(**)**
+HSPLcom/orbit/browser/browser/Tab;->**(**)**
+HSPLcom/orbit/browser/browser/WebViewFactory;->**(**)**
+HSPLcom/orbit/browser/browser/WebViewFactory$**;->**(**)**
+HSPLcom/orbit/browser/browser/OrbitWebViewClient;->**(**)**
+HSPLcom/orbit/browser/browser/FaviconStore;->**(**)**
+HSPLcom/orbit/browser/adblock/**;->**(**)**
+HSPLcom/orbit/browser/util/**;->**(**)**
+Lcom/orbit/browser/ui/MainActivity;
+Lcom/orbit/browser/OrbitApp;

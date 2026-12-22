@@ -240,8 +240,42 @@ class MainActivity : AppCompatActivity(),
      * Sayfa sesi arka plandayken başlar ya da biterse bekletici bildirim
      * ona göre açılıp kapanır: radyo susunca bildirim de gider.
      */
-    private val mediaStateListener = MediaPlaybackTracker.Listener { playing ->
-        if (foreground || isFinishing) return@Listener
+    private val mediaStateListener = object : MediaPlaybackTracker.Listener {
+        override fun onPlaybackChanged(playing: Boolean) = onMediaStateChanged(playing)
+
+        override fun onResumeRequested() {
+            if (foreground || isFinishing || !::tabs.isInitialized) return
+            // Duraklatılmış sayfa "oynat" iletisinden önce uyandırılır;
+            // oynatma başlamazsa süre dolunca yine durur.
+            tabs.resumeFromBackground()
+            scheduleBackgroundPause()
+        }
+    }
+
+    /**
+     * Arka planda ses sustuktan bir süre sonra sayfa da durdurulur. Eskiden
+     * duraklatma yalnızca [onStop] anında ses yoksa yapılıyordu: sonradan
+     * biten ya da bildirimden duraklatılan seste sayfanın betikleri ve ağ
+     * yoklamaları kullanıcı dönene kadar sürüyordu. Bekleme, çalma
+     * listesinde iki parça arasında hizmet kapanmasın diye: Android 12+
+     * arka plandan yeniden başlatmaya izin vermeyebilir.
+     */
+    private val backgroundPause = Runnable {
+        if (foreground || isFinishing || MediaPlaybackTracker.isPlaying) return@Runnable
+        // Bildirimden duraklatıldıysa hizmet "Oynat" düğmesiyle kalır;
+        // sayfa kendi kendine sustuysa bildirim de gider.
+        if (!MediaKeepAliveService.userPaused) MediaKeepAliveService.stop(this)
+        // Zamanlayıcılar süreç geneli: web uygulaması penceresi öndeyken durdurulmaz.
+        if (!AppVisibility.isVisible) tabs.pauseForBackground()
+    }
+
+    private fun scheduleBackgroundPause() {
+        recoveryHandler.removeCallbacks(backgroundPause)
+        recoveryHandler.postDelayed(backgroundPause, BACKGROUND_PAUSE_DELAY_MS)
+    }
+
+    private fun onMediaStateChanged(playing: Boolean) {
+        if (foreground || isFinishing) return
         // Arka planda ses başladı/bitti: son çare açıksa oluşturucu ses
         // sürerken korunur, susunca yine ana süreçten önce öldürülebilir.
         // Sistem ses durumu (isMusicActive) gecikebilir; dinleyicinin
@@ -250,11 +284,10 @@ class MainActivity : AppCompatActivity(),
             tabs.updateRendererPriority(playing || MediaKeepAliveService.userPaused)
         }
         if (playing) {
+            recoveryHandler.removeCallbacks(backgroundPause)
             startMediaService()
-        } else if (!MediaKeepAliveService.userPaused) {
-            // Bildirimden duraklatıldıysa hizmet "Oynat" düğmesiyle kalır;
-            // sayfa kendi kendine sustuysa bildirim de gider.
-            MediaKeepAliveService.stop(this)
+        } else {
+            scheduleBackgroundPause()
         }
     }
 
@@ -486,6 +519,7 @@ class MainActivity : AppCompatActivity(),
     override fun onStart() {
         super.onStart()
         foreground = true
+        recoveryHandler.removeCallbacks(backgroundPause)
         // Uygulama ön plana dönünce keepalive gereksiz — bildirim susar.
         MediaKeepAliveService.stop(this)
         if (::tabs.isInitialized) {
@@ -643,6 +677,15 @@ class MainActivity : AppCompatActivity(),
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // Uygulamadan her çıkışta gelir, bellek baskısı değildir. Eşiklerin
+        // sayısal sırası yüzünden "bellek az" sayılınca Ana ekrana gidip
+        // dönmek bütün arka plan sekmelerini uyutuyor, sekme değiştirince
+        // sayfa yeniden yükleniyor ve yarım form siliniyordu. Yalnızca
+        // motorun boş sayfaları geri verilir.
+        if (level == TRIM_MEMORY_UI_HIDDEN) {
+            adblock.releaseFreeMemory()
+            return
+        }
         // Sistem bellek istediğinde arka plan sekmeleri hemen uyutulur;
         // kritik baskıda uyuyanların geçmiş paketleri de atılır.
         val critical = level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL
@@ -2906,6 +2949,9 @@ class MainActivity : AppCompatActivity(),
 
         /** Adres çubuğu önerileri için yazma duraksaması. */
         const val SUGGEST_DEBOUNCE_MS = 150L
+
+        /** Arka planda ses susunca sayfanın durdurulmasına kadar beklenen süre. */
+        const val BACKGROUND_PAUSE_DELAY_MS = 20_000L
 
         const val ID_NEW_TAB = 1
         const val ID_NEW_INCOGNITO = 2

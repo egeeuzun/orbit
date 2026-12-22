@@ -50,17 +50,22 @@ class DownloadItem(
     @Volatile var activeConnections: Int = 0
 
     val downloaded: Long
-        get() = synchronized(segments) { segments.sumOf { it.done } }
+        get() = if (state == State.DONE && total >= 0) total
+        else synchronized(segments) { segments.sumOf { it.done } }
 
     val isActive: Boolean get() = state == State.QUEUED || state == State.RUNNING
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("url", url); put("name", fileName)
-        put("mime", mimeType); put("ua", userAgent); put("cookie", cookie); put("ref", referer)
+        put("mime", mimeType); put("ref", referer)
         put("created", createdAt); put("state", state.name); put("total", total)
-        put("error", error); put("target", target); put("resolved", resolvedUrl)
-        put("resumable", resumable); put("etag", etag); put("lm", lastModified)
+        put("error", error); put("target", target)
         put("completed", completedAt)
+        // Biten indirme sürdürülmez: bağlantı bilgisi (oturum çerezi dahil) ve
+        // parça listesi diskte tutulmaz.
+        if (state == State.DONE) return@apply
+        put("ua", userAgent); put("cookie", cookie); put("resolved", resolvedUrl)
+        put("resumable", resumable); put("etag", etag); put("lm", lastModified)
         put("segs", JSONArray().apply { synchronized(segments) { segments.forEach { put(it.toJson()) } } })
     }
 

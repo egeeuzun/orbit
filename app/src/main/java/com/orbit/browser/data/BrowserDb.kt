@@ -132,9 +132,8 @@ class BrowserDb private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS history")
-        db.execSQL("DROP TABLE IF EXISTS bookmarks")
-        onCreate(db)
+        // Şimdilik tek sürüm var. [VERSION] artırılırsa adımlar buraya yazılır;
+        // tablolar silinip yeniden kurulmaz (kullanıcının geçmişi ve yer imleri).
     }
 
     // -------------------------------------------------------------------- geçmiş
@@ -181,6 +180,9 @@ class BrowserDb private constructor(context: Context) :
         }
         return out
     }
+
+    /** Arka planda okur; yazımlarla aynı sırada olduğu için bekleyen silmeleri de görür. */
+    fun historyAsync(then: (List<Entry>) -> Unit) = async({ history() }, then)
 
     fun history(limit: Int = 300): List<Entry> {
         val out = ArrayList<Entry>()

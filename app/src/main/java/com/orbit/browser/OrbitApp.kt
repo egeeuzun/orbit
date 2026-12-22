@@ -7,6 +7,7 @@ import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
 import com.orbit.browser.adblock.AdblockService
 import com.orbit.browser.data.BrowserDb
+import com.orbit.browser.data.BrowsingData
 import com.orbit.browser.data.Prefs
 
 class OrbitApp : Application() {
@@ -38,7 +39,9 @@ class OrbitApp : Application() {
         Thread {
             try {
                 CookieManager.getInstance()
-                BrowserDb.get(this@OrbitApp)
+                // Yalnızca nesneyi kurmak dosyayı açmaz; bağlantı burada açılır.
+                BrowserDb.get(this@OrbitApp).readableDatabase
+                BrowsingData.purgeDiscarded(this@OrbitApp)
             } catch (_: Throwable) {}
         }.start()
 

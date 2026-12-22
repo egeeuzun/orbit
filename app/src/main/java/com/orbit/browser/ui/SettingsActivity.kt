@@ -469,6 +469,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun updateLists() {
         toast(getString(R.string.updating_lists))
         adblock.refresh { ok ->
+            // İndirme sürerken ekran kapatılmış olabilir.
+            if (isFinishing || isDestroyed) return@refresh
             toast(getString(if (ok) R.string.lists_updated else R.string.lists_update_failed))
             build()
         }

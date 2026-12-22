@@ -32,6 +32,9 @@ object MediaPlaybackTracker {
     /** Duyulabilir ses durumu değişince ana iş parçacığında çağrılır. */
     fun interface Listener {
         fun onPlaybackChanged(playing: Boolean)
+
+        /** Bildirimden "Oynat"a basıldı; sayfa duraklatılmışsa önce uyandırılmalı. */
+        fun onResumeRequested() = Unit
     }
 
     private class Entry(
@@ -201,6 +204,7 @@ object MediaPlaybackTracker {
      * durum kendiliğinden güncellenir.
      */
     fun resumeAll() {
+        listener?.onResumeRequested()
         val proxies = ArrayList<JavaScriptReplyProxy>()
         val fallbacks = ArrayList<WebView>()
         synchronized(entries) {

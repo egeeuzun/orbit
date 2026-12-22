@@ -177,7 +177,11 @@ class TabManager(
         // açılışta WebView sağlayıcısının yüklenmesini (zayıf cihazda birkaç
         // yüz milisaniye, üstelik ana iş parçacığında) ilk kareden önce
         // yapmak demekti. Adres girilene kadar beklenir.
-        if (idleHome(tab)) {
+        //
+        // WebView'i hâlâ canlı olan sekme (sayfadan başlangıç ekranına
+        // dönülmüş) buradan çıkmaz: çıkınca görünüm kaba geri eklenmiyor ve
+        // duraklatılmış kalıyor, ardından girilen adres görünmeden yükleniyordu.
+        if (!tab.isLive && idleHome(tab)) {
             snapshots.drop(tab)
             touch(tab)
             return
