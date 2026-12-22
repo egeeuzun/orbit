@@ -446,4 +446,11 @@
         <item quantity="other">Forget %1$d saved choices</item>
     </plurals>
     <string name="app_links_forgotten">Saved choices cleared</string>
+    <string name="pref_open_pdf">Open PDFs in Orbit</string>
+    <string name="pref_open_pdf_sum">When off, PDFs open in another app</string>
+    <string name="pdf_page">%1$d / %2$d</string>
+    <string name="pdf_go_to_page">Go to page</string>
+    <string name="pdf_open_other">Open in another app</string>
+    <string name="pdf_password">This PDF is password protected. You can open it in another app.</string>
+    <string name="pdf_failed">This PDF can\'t be displayed. You can try another app.</string>
 </resources>

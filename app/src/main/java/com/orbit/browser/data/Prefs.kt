@@ -154,6 +154,11 @@ class Prefs(context: Context) {
             sp.edit { putInt(KEY_BLOCK_LEVEL, v) }
         }
 
+    /** İndirilen PDF'ler Orbit'in kendi görüntüleyicisinde açılsın. */
+    var openPdf: Boolean
+        get() = sp.getBoolean(KEY_OPEN_PDF, true)
+        set(v) = sp.edit { putBoolean(KEY_OPEN_PDF, v) }
+
     /**
      * Orbit'in kendi çok bağlantılı indirme yöneticisi; kapalıysa sistemin
      * DownloadManager'ı kullanılır.
@@ -592,6 +597,7 @@ class Prefs(context: Context) {
         SEARCH_ENGINES.entries.firstOrNull { it.value == searchEngine }?.key ?: "Google"
 
     companion object {
+        private const val KEY_OPEN_PDF = "open_pdf"
         private const val KEY_APP_LINKS = "app_links"
         const val APP_LINKS_ASK = "ask"
         const val APP_LINKS_NEVER = "never"

@@ -10,7 +10,7 @@ import android.webkit.URLUtil
 /**
  * İndirmelerin tek giriş noktası (tarayıcı ve web uygulaması): Orbit'in kendi
  * indirme yöneticisi ([com.orbit.browser.download.Downloads]) ya da sistemin
- * DownloadManager'ı.
+ * DownloadManager'ı. Orbit'inkiyse başlatılan indirme döner.
  */
 object DownloadHelper {
 
@@ -30,11 +30,11 @@ object DownloadHelper {
         cookies: CookieManager? = null,
         // İndirmenin istendiği sayfa.
         referer: String? = null
-    ) {
+    ): com.orbit.browser.download.DownloadItem? {
         // Перехват в shouldInterceptRequest + системный DownloadListener могут
         // сработать на один URL подряд — запускаем одну реальную загрузку.
         val now = System.currentTimeMillis()
-        if (url == lastUrl && now - lastTs < 1500) return
+        if (url == lastUrl && now - lastTs < 1500) return null
         lastUrl = url
         lastTs = now
 
@@ -61,8 +61,7 @@ object DownloadHelper {
             (scheme == "http" || scheme == "https") &&
             com.orbit.browser.download.DownloadTarget.canWrite(context)
         ) {
-            com.orbit.browser.download.Downloads.start(context, url, name, mimeType, size, userAgent, cookie, ref)
-            return
+            return com.orbit.browser.download.Downloads.start(context, url, name, mimeType, size, userAgent, cookie, ref)
         }
 
         val request = DownloadManager.Request(Uri.parse(url)).apply {
@@ -86,6 +85,7 @@ object DownloadHelper {
             dm.enqueue(request)
         } catch (_: Throwable) {
         }
+        return null
     }
 
     /**

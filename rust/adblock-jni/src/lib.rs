@@ -752,7 +752,9 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeMatch(
 // -------------------------------------------------------------- kozmetik filtre
 
 /// Sayfa için: [0] hazır CSS, [1] enjekte edilecek scriptlet JS,
-/// [2] prosedürel filtreler (JSON), [3] generichide ("1"/"0").
+/// [2] prosedürel filtreler (JSON), [3] generichide ("1"/"0"),
+/// [4] sayfanın istisna seçicileri (`site#@#.reklam`), satır başına bir tane;
+/// `nativeClassIdCss`'e geri verilir ki genel kurallar onları gizlemesin.
 #[no_mangle]
 pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeCosmetic(
     mut env: JNIEnv,
@@ -771,7 +773,7 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeCosmet
 
         string_array(
             &mut env,
-            &[css, script, procedural, generichide.to_string()],
+            &[css, script, procedural, generichide.to_string(), join_exceptions(&res.exceptions)],
         )
     })
 }
@@ -802,6 +804,13 @@ pub extern "system" fn Java_com_orbit_browser_adblock_NativeAdblock_nativeClassI
         let set: HashSet<String> = selectors.into_iter().collect();
         string_array(&mut env, &[selectors_to_css(&set)])
     })
+}
+
+/// Kurallar satır satır okunduğu için seçicide satır sonu bulunamaz.
+fn join_exceptions(set: &HashSet<String>) -> String {
+    let mut v: Vec<&str> = set.iter().map(String::as_str).collect();
+    v.sort_unstable();
+    v.join("\n")
 }
 
 fn read_string_array(env: &mut JNIEnv, arr: jobjectArray) -> Vec<String> {
@@ -904,6 +913,25 @@ example.org##+js(set-constant, foo, true)
         }
         set.add_filter_list(text, ParseOptions::default());
         Engine::new_with_filter_set(set)
+    }
+
+    #[test]
+    fn site_exceptions_reach_generic_selectors() {
+        let mut set = FilterSet::new(false);
+        set.add_filter_list(
+            "##.sponsored\n###promo\n##.list > .promoted\nshop.example#@#.sponsored\nshop.example#@##promo\nshop.example#@#.list > .promoted\n".to_string(),
+            ParseOptions::default(),
+        );
+        let e = Engine::new_with_filter_set(set);
+        let ask = |url: &str| {
+            let joined = join_exceptions(&e.url_cosmetic_resources(url).exceptions);
+            let back: HashSet<String> = joined.lines().map(String::from).collect();
+            let mut v = e.hidden_class_id_selectors(["sponsored", "list"], ["promo"], &back);
+            v.sort();
+            v
+        };
+        assert!(ask("https://www.shop.example/a").is_empty());
+        assert_eq!(ask("https://news.example/"), ["#promo", ".list > .promoted", ".sponsored"]);
     }
 
     fn tmp(name: &str) -> String {

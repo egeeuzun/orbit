@@ -115,6 +115,16 @@ class Tab(val id: Long, val incognito: Boolean) {
     @Volatile
     var sslError: android.net.http.SslError? = null
 
+    /** Sekmede açık PDF; web sayfasının (ya da başlangıç ekranının) üstünde durur. */
+    var pdf: com.orbit.browser.pdf.PdfPage? = null
+
+    /** Kullanıcı başlangıç ekranını mı görüyor (üstünde PDF yok). */
+    val showsHome: Boolean get() = isHome && pdf == null
+
+    /** Kullanıcının gördüğü adres ve başlık; PDF açıksa onunki. */
+    val shownUrl: String get() = pdf?.url ?: displayUrl()
+    val shownTitle: String get() = pdf?.name ?: title
+
     /** Görüntülenecek adres: canlı WebView yoksa saklanan bilgi kullanılır. */
     fun displayUrl(): String = pendingUrl ?: pageUrl
 }

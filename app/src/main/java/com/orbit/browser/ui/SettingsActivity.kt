@@ -246,6 +246,9 @@ class SettingsActivity : AppCompatActivity() {
                 getString(R.string.pref_download_connections),
                 prefs.downloadConnections.toString()
             ) { chooseDownloadConnections() }
+            switch(
+                getString(R.string.pref_open_pdf), getString(R.string.pref_open_pdf_sum), prefs.openPdf
+            ) { prefs.openPdf = it }
         }
         action(getString(R.string.downloads_title), null) {
             startActivity(android.content.Intent(this, DownloadsActivity::class.java))

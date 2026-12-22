@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity(),
     private fun openFromQr(url: String) {
         if (url.isBlank()) return
         val tab = tabs.current
-        if (tab == null || tab.isHome) {
+        if (tab == null || tab.showsHome) {
             load(url)
         } else {
             tabs.newTab(url, incognito = tab.incognito)
@@ -363,12 +363,15 @@ class MainActivity : AppCompatActivity(),
             // diskteki son oturumdan gelir; kapalıyken süreç öldürülmüş olsa
             // bile geri gelmez.
             val initialUrl = startUrl(intent)
+            val pdf = startPdf(intent)
             val restore = prefs.restoreTabs
             if (!restore) prefs.savedSession = ""
-            val restored = restore && tabs.restoreSession(selectRestored = initialUrl == null)
+            val restored = restore && tabs.restoreSession(selectRestored = initialUrl == null && pdf == null)
             if (initialUrl != null) {
                 // Eski sekmelerin yanında yeni sekmede açılır.
                 tabs.newTab(initialUrl).fromExternal = isExternalLink(intent)
+            } else if (pdf != null) {
+                tabs.newPdfTab(pdf, incognito = false, parent = null)
             } else if (!restored) {
                 tabs.newTab(prefs.homePage)
             }
@@ -406,6 +409,16 @@ class MainActivity : AppCompatActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        startPdf(intent)?.let { pdf ->
+            hideKeyboard()
+            hideSuggestions()
+            // Aynı dosya zaten bir sekmede açıksa o sekmeye geçilir.
+            val open = tabs.tabs.firstOrNull { it.pdf?.uri == pdf.uri }
+            if (open != null) tabs.select(open)
+            else tabs.newPdfTab(pdf, incognito = false, parent = tabs.current)
+            refreshChromeNow()
+            return
+        }
         startUrl(intent)?.let { url ->
             // Yeni sekmeye geçmeden önce adres çubuğunu temizle: bazı OEM
             // yerleşkelerinde (Samsung TouchWiz gibi) WebView yüklenirken
@@ -420,6 +433,18 @@ class MainActivity : AppCompatActivity(),
 
     /** Başka uygulamadan açılan bağlantı mı: "geri" sonunda o uygulamaya döner. */
     private fun isExternalLink(intent: Intent?): Boolean = intent?.action == Intent.ACTION_VIEW
+
+    /**
+     * İndirilenler'den ya da bildirimden açılan PDF. İstekte yalnızca indirme
+     * numarası bulunur: bu etkinlik dışarıya açık, başka bir uygulama dosya
+     * ya da gösterilecek adres veremesin.
+     */
+    private fun startPdf(intent: Intent?): com.orbit.browser.pdf.PdfPage? {
+        if (intent?.action != ACTION_OPEN_PDF) return null
+        com.orbit.browser.download.DownloadStore.load(this)
+        val item = com.orbit.browser.download.DownloadStore.get(intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1)) ?: return null
+        return com.orbit.browser.download.Downloads.pdfPage(this, item, ownsTab = true)
+    }
 
     /** Paylaşılan metin, açılan bağlantı veya arama sorgusu. */
     private fun startUrl(intent: Intent?): String? {
@@ -487,6 +512,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onStop() {
         super.onStop()
+        pdfPane?.setPaused(true)
         // Uygulama tam olarak arka planda: süreç görev listesinde göründüğünde
         // sistem her an öldürebilir. Ses (radyo/video) çalıyor olabileceği için
         // hafif bir foreground bildirim ile süreç canlı tutulur. Kullanıcı
@@ -520,6 +546,7 @@ class MainActivity : AppCompatActivity(),
     override fun onStart() {
         super.onStart()
         foreground = true
+        pdfPane?.setPaused(false)
         recoveryHandler.removeCallbacks(backgroundPause)
         // Uygulama ön plana dönünce keepalive gereksiz — bildirim susar.
         MediaKeepAliveService.stop(this)
@@ -571,6 +598,7 @@ class MainActivity : AppCompatActivity(),
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (!::tabs.isInitialized) return
+        pdfPane?.savePosition()
         tabs.saveSession()
         val json = tabs.sessionJson(includeIncognito = true)
         if (json != null && json.length <= MAX_STATE_SESSION_CHARS) {
@@ -592,6 +620,8 @@ class MainActivity : AppCompatActivity(),
         authDialog?.dismiss()
         sslSheet?.dismiss()
         appSheet?.dismiss()
+        stopWaitingPdf()
+        pdfPane?.release()
         binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
@@ -758,7 +788,7 @@ class MainActivity : AppCompatActivity(),
             binding.urlBar.customSelectionActionModeCallback = pasteAndGo
         }
         binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
-            updateSecurityIndicator(tabs.current, tabs.current?.isHome != false)
+            updateSecurityIndicator(tabs.current, tabs.current?.showsHome != false)
             if (hasFocus) {
                 isProgrammaticTextChange = true
                 val focusedTab = tabs.current
@@ -768,7 +798,7 @@ class MainActivity : AppCompatActivity(),
                 // için açıldıysa `displayUrl()` bekleyen adresi verir —
                 // odak alındığında eski sekmenin URL'si düşmesin.
                 binding.urlBar.setText(
-                    if (focusedTab != null && !focusedTab.isHome) focusedTab.displayUrl() else ""
+                    if (focusedTab != null && !focusedTab.showsHome) focusedTab.shownUrl else ""
                 )
                 binding.urlBar.selectAll()
                 isProgrammaticTextChange = false
@@ -781,7 +811,7 @@ class MainActivity : AppCompatActivity(),
         binding.urlBar.doAfterTextChanged { text ->
             if (!binding.urlBar.hasFocus() || isProgrammaticTextChange) return@doAfterTextChanged
             val query = text?.toString().orEmpty()
-            val currentUrl = tabs.current?.pageUrl.orEmpty()
+            val currentUrl = tabs.current?.let { it.pdf?.url ?: it.pageUrl }.orEmpty()
             binding.urlBar.removeCallbacks(suggestRunnable)
             if (query.length < 2 || query == currentUrl) {
                 hideSuggestions()
@@ -794,6 +824,12 @@ class MainActivity : AppCompatActivity(),
         }
 
         binding.reloadButton.setOnClickListener {
+            if (tabs.current?.pdf != null) {
+                // Dosya cihazda: ağdan yeniden indirilmez, baştan açılır.
+                dropPdfPane()
+                refreshChromeNow()
+                return@setOnClickListener
+            }
             val web = tabs.current?.webView
             if (web == null) {
                 // Oluşturucusu ölmüş ve otomatik yeniden yüklenmemiş sekme.
@@ -980,7 +1016,7 @@ class MainActivity : AppCompatActivity(),
     private fun toggleBookmark() {
         val tab = tabs.current ?: return
         val url = tab.pageUrl
-        if (url.isEmpty() || tab.isHome) return
+        if (url.isEmpty() || tab.isHome || tab.pdf != null) return
         // Ekleme/silme veritabanında arka planda yapılır; düğme hemen okursa
         // eski durumu görür. Bu yüzden yeni durum doğrudan uygulanır.
         val marked = !db.isBookmarked(url)
@@ -1047,6 +1083,7 @@ class MainActivity : AppCompatActivity(),
                         hideSuggestions()
                         binding.urlBar.clearFocus()
                     }
+                    tabs.current?.pdf != null -> goBack()
                     // Asılı kalan bir yükleme varsa "geri" önce yüklemeyi
                     // durdurur; ikinci "geri" gezinir.
                     isLoading -> {
@@ -1100,6 +1137,7 @@ class MainActivity : AppCompatActivity(),
 
     private fun goBack() {
         val tab = tabs.current ?: return
+        tab.pdf?.let { return if (it.ownsTab) leaveTabRoot() else closePdf(tab) }
         val web = tab.webView ?: return
         when {
             tab.sslError != null -> leaveSslError(tab)
@@ -1112,8 +1150,16 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    /** PDF kapanır, altındaki sayfa (ya da başlangıç ekranı) bıraktığı gibi görünür. */
+    private fun closePdf(tab: Tab) {
+        hideKeyboard()
+        hideSuggestions()
+        tab.pdf = null
+        refreshChromeNow()
+    }
+
     private fun goForward() {
-        if (tabs.current?.webView?.canGoForward() == true) navigateHistory(1)
+        if (tabs.current?.pdf == null && tabs.current?.webView?.canGoForward() == true) navigateHistory(1)
     }
 
     /**
@@ -1142,6 +1188,8 @@ class MainActivity : AppCompatActivity(),
      */
     private fun showTabHistory(forward: Boolean): Boolean {
         val tab = tabs.current ?: return false
+        // PDF'te gezinme geçmişi yoktur; "geri" altındaki sayfaya döner.
+        if (tab.pdf != null) return false
         val web = tab.webView ?: return false
         val list = web.copyBackForwardList()
         val now = list.currentIndex
@@ -1213,8 +1261,9 @@ class MainActivity : AppCompatActivity(),
         if (!navButtonsInBar) return
         val web = tab?.webView
         // Geri: geçmiş varsa geçmişe; yoksa ve sayfadaysa başlangıç ekranına.
-        val canBack = web != null && (web.canGoBack() || !home)
-        val canForward = web?.canGoForward() == true
+        val pdf = tab?.pdf != null
+        val canBack = pdf || web != null && (web.canGoBack() || !home)
+        val canForward = !pdf && web?.canGoForward() == true
         if (appliedCanBack != canBack) {
             appliedCanBack = canBack
             binding.navBack.isEnabled = canBack
@@ -1277,7 +1326,8 @@ class MainActivity : AppCompatActivity(),
     /** Adres satırı, gezinme düğmeleri ve başlangıç ekranını eşitler. */
     private fun refreshChromeNow() {
         val tab = tabs.current
-        val home = tab?.isHome == true
+        val home = tab?.showsHome == true
+        val pdf = tab?.pdf
         updateSearchHint()
 
         // Sekme değişti mi? URL çubuğunun içeriği o an odaklı olsa bile
@@ -1318,7 +1368,8 @@ class MainActivity : AppCompatActivity(),
                 binding.homeView.visibility = View.GONE
             }
             if (!binding.urlBar.hasFocus() || tabChanged) {
-                val displayUrl = UrlUtils.forDisplay(tab?.displayUrl())
+                // Web adresi olmayan (blob:) PDF'te dosya adı gösterilir.
+                val displayUrl = UrlUtils.forDisplay(tab?.shownUrl).ifEmpty { pdf?.name.orEmpty() }
                 if (binding.urlBar.text.toString() != displayUrl) {
                     isProgrammaticTextChange = true
                     binding.urlBar.setText(displayUrl)
@@ -1347,14 +1398,50 @@ class MainActivity : AppCompatActivity(),
         }
         updateReloadIcon()
         updateNavButtons(tab, home)
-        updateBarBookmark(tab, home)
+        updateBarBookmark(tab, home || pdf != null)
         updateSecurityIndicator(tab, home)
-        updateDormantPage(tab, home)
+        updateDormantPage(tab, home || pdf != null)
+        updatePdfPane(tab)
+    }
+
+    private var pdfPane: com.orbit.browser.pdf.PdfPane? = null
+
+    /**
+     * Geçerli sekmenin PDF'ini sayfa alanında gösterir; adres çubuğu ve
+     * sekmeler yerinde kalır. Öndeki sekmede PDF yoksa görünüm ve çizim
+     * süreci kapanır, konum sekmede saklı kalır.
+     */
+    private fun updatePdfPane(tab: Tab?) {
+        val page = tab?.pdf
+        // Alttaki sayfa PDF açıkken çizilmez ve erişilebilirlikte okunmaz.
+        val webVisibility = if (page == null) View.VISIBLE else View.INVISIBLE
+        tab?.webView?.let { if (it.visibility != webVisibility) it.visibility = webVisibility }
+        val shown = pdfPane
+        if (shown?.page !== page) dropPdfPane()
+        if (page == null) return
+        val pane = pdfPane ?: com.orbit.browser.pdf.PdfPane(this, page).also {
+            pdfPane = it
+            binding.webContainer.addView(
+                it, android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            if (!foreground) it.setPaused(true)
+            if (!binding.urlBar.hasFocus()) it.requestFocus()
+        }
+        // Uyanan sayfanın yer tutucu görüntüsü sonradan üste eklenmiş olabilir.
+        val container = binding.webContainer
+        if (container.getChildAt(container.childCount - 1) !== pane) pane.bringToFront()
+    }
+
+    private fun dropPdfPane() {
+        val pane = pdfPane ?: return
+        pdfPane = null
+        pane.release()
+        binding.webContainer.removeView(pane)
     }
 
     /** Yükleme sırasında düğme "durdur" (X), boştayken "yenile" ikonu gösterir. */
     private fun updateReloadIcon() {
-        val loading = isLoading
+        val loading = isLoading && tabs.current?.pdf == null
         // `setImageResource` her çağrıda çizilebiliri yeniden çözer ve
         // görünümü geçersiz kılar; ilerleme geri çağrısı sayfa başına
         // onlarca kez geldiği için yalnızca durum değişince uygulanır.
@@ -1433,7 +1520,8 @@ class MainActivity : AppCompatActivity(),
         val tab = tabs.current
         val url = tab?.pageUrl.orEmpty()
         val web = tab?.webView
-        val hasPage = url.isNotEmpty() && tab?.isHome != true
+        val pdf = tab?.pdf
+        val hasPage = url.isNotEmpty() && tab?.isHome != true && pdf == null
         val bookmarked = hasPage && db.isBookmarked(url)
 
         val shieldHost = UrlUtils.host(tab?.displayUrl())
@@ -1487,8 +1575,9 @@ class MainActivity : AppCompatActivity(),
             ),
             MenuSheet.Item(
                 ID_SHARE, R.drawable.ic_share, getString(R.string.share),
-                enabled = hasPage
+                enabled = hasPage || pdf != null
             ),
+            MenuSheet.Item(ID_PDF_OTHER, R.drawable.ic_open_app, getString(R.string.pdf_open_other)),
             MenuSheet.Item(
                 ID_PRINT, R.drawable.ic_print, getString(R.string.print_page),
                 enabled = hasPage && web != null
@@ -1541,7 +1630,8 @@ class MainActivity : AppCompatActivity(),
                     it.webView?.let { w -> WebViewFactory.setDesktopMode(w, it.desktopMode) }
                     toast(getString(if (it.desktopMode) R.string.desktop_on else R.string.desktop_off))
                 }
-                ID_SHARE -> shareUrl(url, tab?.title)
+                ID_SHARE -> if (pdf != null) pdfPane?.share() else shareUrl(url, tab?.title)
+                ID_PDF_OTHER -> pdfPane?.openElsewhere()
                 ID_PRINT -> web?.let { printPage(it, tab?.title, url) }
                 ID_VIEW_SOURCE -> startActivity(
                     Intent(this, SourceActivity::class.java)
@@ -1559,8 +1649,8 @@ class MainActivity : AppCompatActivity(),
         // Telefonda geri/ileri çubukta yok: menünün üstünde ikon satırı
         // (geri, ileri, yer imi, yenile). Yer imi satırı listeden oraya taşınır.
         val nav = if (navButtonsInBar) null else MenuSheet.Nav(
-            canGoBack = web != null && (web.canGoBack() || tab?.isHome != true),
-            canGoForward = web?.canGoForward() == true,
+            canGoBack = pdf != null || web != null && (web.canGoBack() || tab?.isHome != true),
+            canGoForward = pdf == null && web?.canGoForward() == true,
             onBack = { goBack() },
             onForward = { goForward() },
             onBackLong = { showTabHistory(forward = false) },
@@ -1568,11 +1658,18 @@ class MainActivity : AppCompatActivity(),
             canBookmark = hasPage,
             bookmarked = bookmarked,
             onBookmark = { onPick(ID_BOOKMARK) },
-            canReload = hasPage,
+            canReload = hasPage || pdf != null,
             onReload = { binding.reloadButton.performClick() }
         )
         // Yer imi satırı telefonda menünün ikon satırında, tablette çubukta.
-        val shown = if (nav == null && barBookmark == null) items else items.filter { it.id != ID_BOOKMARK }
+        val shown = items.filter {
+            when {
+                it.id == ID_BOOKMARK && (nav != null || barBookmark != null) -> false
+                // PDF'te web sayfasına özel işlemler gösterilmez.
+                pdf != null -> it.id !in WEB_ONLY_ITEMS
+                else -> it.id != ID_PDF_OTHER
+            }
+        }
         if (urlBarOnTop) menu.showAsDropdown(binding.navMenu, shown, nav, onPick) else menu.show(shown, nav, onPick = onPick)
     }
 
@@ -2148,7 +2245,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun showFindBar() {
-        val web = tabs.current?.takeIf { !it.isHome }?.webView ?: return
+        val web = tabs.current?.takeIf { !it.isHome && it.pdf == null }?.webView ?: return
         setupFindBar()
         if (findWeb !== web) {
             findWeb?.let { it.setFindListener(null); it.clearMatches() }
@@ -2486,7 +2583,8 @@ class MainActivity : AppCompatActivity(),
     private var securityIconShown: SiteInfoSheet.Security? = null
 
     private fun securityState(tab: Tab?, home: Boolean): SiteInfoSheet.Security? {
-        if (tab == null || home) return null
+        // Gösterilen dosya cihazda; altındaki sayfanın kilidi ona ait değil.
+        if (tab == null || home || tab.pdf != null) return null
         if (tab.sslError != null) return SiteInfoSheet.Security.CERT_ERROR
         val url = tab.displayUrl()
         return when {
@@ -2971,7 +3069,7 @@ class MainActivity : AppCompatActivity(),
                 this, url, userAgent, contentDisposition, mimeType, size,
                 cookies = source.cookies,
                 referer = referer
-            )
+            )?.let { item -> openWhenDone(item, tabs.tabs.firstOrNull { it.webView === source }) }
             toast(getString(R.string.download_started))
         } catch (t: Throwable) {
             toast(t.message ?: "İndirme başarısız")
@@ -2985,6 +3083,62 @@ class MainActivity : AppCompatActivity(),
             tabs.onDownloadStarted(tab)
             refreshChromeNow()
         }
+    }
+
+    private var pdfListener: (() -> Unit)? = null
+
+    /**
+     * Dokunulan PDF iner inmez açılır. Uzun süren indirmede kullanıcının işi
+     * bölünmez; o zaman bildirimden ya da İndirilenler'den açılır.
+     */
+    private fun openWhenDone(item: com.orbit.browser.download.DownloadItem, from: Tab?) {
+        stopWaitingPdf()
+        if (!prefs.openPdf) return
+        // Yalnızca indirme için açılmış sekme az sonra kapanır.
+        val external = from?.fromExternal == true
+        val pageUrl = committedUrl(from)
+        val listener = {
+            val inTime = System.currentTimeMillis() - item.createdAt < PDF_AUTO_OPEN_MS
+            if (!item.isActive || !inTime) {
+                stopWaitingPdf()
+                if (inTime && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    showDownloadedPdf(item, from, external, pageUrl)
+                }
+            }
+        }
+        pdfListener = listener
+        com.orbit.browser.download.DownloadStore.addListener(listener)
+    }
+
+    /**
+     * PDF, bağlantının bulunduğu sekmede açılır; o sekme yalnızca indirme için
+     * açılıp kapandıysa yeni sekmede. Sekmede bu arada başka sayfaya
+     * geçildiyse açılmaz (bildirimden açılabilir).
+     */
+    private fun showDownloadedPdf(
+        item: com.orbit.browser.download.DownloadItem, from: Tab?, external: Boolean, pageUrl: String?
+    ) {
+        val alive = from != null && from in tabs.tabs
+        val page = com.orbit.browser.download.Downloads.pdfPage(this, item, ownsTab = !alive || external && from?.isHome == true)
+            ?: return
+        if (from != null && alive) {
+            if (committedUrl(from) != pageUrl) return
+            from.pdf = page
+        } else {
+            tabs.newPdfTab(page, from?.incognito == true, parent = if (external) null else tabs.current)
+                .fromExternal = external
+        }
+        // Yazmakta olan kullanıcının adres çubuğu bozulmaz.
+        refreshChromeNow()
+    }
+
+    /** Sekmede gerçekten açık olan sayfa; indirmeye dönüşen adres sayılmaz. */
+    private fun committedUrl(tab: Tab?): String? =
+        (tab?.webView as? com.orbit.browser.browser.OrbitWebView)?.committedUrl
+
+    private fun stopWaitingPdf() {
+        pdfListener?.let { com.orbit.browser.download.DownloadStore.removeListener(it) }
+        pdfListener = null
     }
 
     override fun onFileNavigation(tab: Tab, view: android.webkit.WebView, url: String, referer: String?) {
@@ -3008,7 +3162,17 @@ class MainActivity : AppCompatActivity(),
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
-    private companion object {
+    companion object {
+        private const val ACTION_OPEN_PDF = "com.orbit.browser.OPEN_PDF"
+        private const val EXTRA_DOWNLOAD_ID = "download"
+
+        /** İndirilen PDF'i Orbit'te bir sekmede açar. */
+        fun pdfIntent(context: android.content.Context, downloadId: Long): Intent =
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_PDF)
+                .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        private const val PDF_AUTO_OPEN_MS = 15_000L
         /** İlk kare çizildikten sonra WebView sağlayıcısının önden yüklenmesi. */
         const val WARM_UP_DELAY_MS = 400L
 
@@ -3066,6 +3230,11 @@ class MainActivity : AppCompatActivity(),
         const val ID_QR = 17
         const val ID_VIEW_SOURCE = 18
         const val ID_DEVTOOLS = 19
+        const val ID_PDF_OTHER = 20
+        private val WEB_ONLY_ITEMS = setOf(
+            ID_SHIELD, ID_BOOKMARK, ID_ZOOM, ID_FIND, ID_TRANSLATE, ID_ADD_HOME,
+            ID_DESKTOP, ID_PRINT, ID_VIEW_SOURCE, ID_DEVTOOLS
+        )
 
         // Bağlantı menüsü; IMAGE_* bağlantı işlemlerinden büyük olmalı.
         const val LINK_NEW_TAB = 1

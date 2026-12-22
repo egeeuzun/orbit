@@ -27,6 +27,8 @@ internal object NativeAdblock {
     const val COS_SCRIPT = 1
     const val COS_PROCEDURAL = 2
     const val COS_GENERICHIDE = 3
+    /** Satır başına bir istisna seçici. */
+    const val COS_EXCEPTIONS = 4
 
     // Liste metni ve motor önbelleği Java yığınına girmez: yalnızca dosya
     // yolları geçer, okuma/yazma yerel tarafta yapılır (bkz. lib.rs).

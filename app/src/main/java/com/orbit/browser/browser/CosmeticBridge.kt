@@ -43,8 +43,13 @@ class CosmeticBridge(
         target = null
     }
 
+    /**
+     * [exceptions]: sayfanın istisna seçicileri, satır başına bir tane.
+     * Betikle birlikte sayfaya verilip geri alınır; böylece gezinme
+     * sırasında başka sayfanın istisnaları kullanılmaz.
+     */
     @JavascriptInterface
-    fun requestGenericCss(classesJson: String, idsJson: String) {
+    fun requestGenericCss(classesJson: String, idsJson: String, exceptions: String?) {
         if (!isEnabled()) return
         adblock.query {
             val engine = adblock.engine
@@ -52,7 +57,10 @@ class CosmeticBridge(
             val classes = parse(classesJson)
             val ids = parse(idsJson)
             if (classes.isEmpty() && ids.isEmpty()) return@query
-            val css = engine.classIdCss(classes, ids, EMPTY)
+            val css = engine.classIdCss(
+                classes, ids,
+                if (exceptions.isNullOrEmpty()) EMPTY else exceptions.split('\n').toTypedArray()
+            )
             if (css.isEmpty()) return@query
 
             val js = "(function(){var o=window.__orbit;if(o)o.css(" +

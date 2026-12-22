@@ -547,7 +547,9 @@ class OrbitWebViewClient(
             if (hasProcedural) {
                 append("o.procedural(").append(JSONObject.quote(result.proceduralJson)).append(");")
             }
-            append("o.generic(").append(generic).append(");")
+            append("o.generic(").append(generic)
+            if (generic && result.exceptions.isNotEmpty()) append(',').append(JSONObject.quote(result.exceptions))
+            append(");")
             append("})();")
         }
     }

@@ -157,6 +157,13 @@
             android:exported="false"
             android:label="@string/downloads_title" />
 
+        <!-- Sekmede açılan PDF'ler yetkisiz ayrı bir süreçte çizilir. -->
+        <service
+            android:name=".pdf.PdfRenderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":pdf" />
+
         <service
             android:name=".download.DownloadService"
             android:exported="false"
