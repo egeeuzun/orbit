@@ -44,6 +44,8 @@
     <string name="add_to_home">Ana ekrana ekle</string>
     <string name="settings">Ayarlar</string>
     <string name="settings_search_hint">Ayarlarda ara</string>
+    <string name="settings_nav_features">Özellikler</string>
+    <string name="settings_nav_browser">Tarayıcı</string>
     <string name="settings_search_empty">Eşleşen ayar yok</string>
     <string name="forward">İleri</string>
     <string name="back">Geri</string>
