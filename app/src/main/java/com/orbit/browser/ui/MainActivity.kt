@@ -592,6 +592,7 @@ class MainActivity : AppCompatActivity(),
         authDialog?.dismiss()
         sslSheet?.dismiss()
         appSheet?.dismiss()
+        stopWaitingPdf()
         binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
@@ -2971,7 +2972,7 @@ class MainActivity : AppCompatActivity(),
                 this, url, userAgent, contentDisposition, mimeType, size,
                 cookies = source.cookies,
                 referer = referer
-            )
+            )?.let(::openWhenDone)
             toast(getString(R.string.download_started))
         } catch (t: Throwable) {
             toast(t.message ?: "İndirme başarısız")
@@ -2985,6 +2986,36 @@ class MainActivity : AppCompatActivity(),
             tabs.onDownloadStarted(tab)
             refreshChromeNow()
         }
+    }
+
+    private var pdfListener: (() -> Unit)? = null
+
+    /**
+     * Dokunulan PDF iner inmez açılır. Uzun süren indirmede kullanıcının işi
+     * bölünmez; o zaman bildirimden ya da İndirilenler'den açılır.
+     */
+    private fun openWhenDone(item: com.orbit.browser.download.DownloadItem) {
+        stopWaitingPdf()
+        if (!prefs.openPdf) return
+        val listener = {
+            val inTime = System.currentTimeMillis() - item.createdAt < PDF_AUTO_OPEN_MS
+            if (!item.isActive || !inTime) {
+                stopWaitingPdf()
+                if (inTime && item.state == com.orbit.browser.download.DownloadItem.State.DONE &&
+                    com.orbit.browser.download.Downloads.isPdf(item) &&
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ) {
+                    com.orbit.browser.download.Downloads.open(this, item)
+                }
+            }
+        }
+        pdfListener = listener
+        com.orbit.browser.download.DownloadStore.addListener(listener)
+    }
+
+    private fun stopWaitingPdf() {
+        pdfListener?.let { com.orbit.browser.download.DownloadStore.removeListener(it) }
+        pdfListener = null
     }
 
     override fun onFileNavigation(tab: Tab, view: android.webkit.WebView, url: String, referer: String?) {
@@ -3009,6 +3040,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private companion object {
+        private const val PDF_AUTO_OPEN_MS = 15_000L
         /** İlk kare çizildikten sonra WebView sağlayıcısının önden yüklenmesi. */
         const val WARM_UP_DELAY_MS = 400L
 

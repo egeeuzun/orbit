@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.Toast
 import com.orbit.browser.R
 import com.orbit.browser.data.Prefs
+import com.orbit.browser.pdf.PdfActivity
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -106,7 +107,7 @@ object Downloads {
             Toast.makeText(context, R.string.download_file_missing, Toast.LENGTH_SHORT).show()
             return
         }
-        val intent = t.viewIntent(item) ?: return
+        val intent = viewIntent(context, item) ?: return
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
@@ -116,7 +117,16 @@ object Downloads {
         }
     }
 
-    fun viewIntent(context: Context, item: DownloadItem): Intent? = target(context).viewIntent(item)
+    /** PDF'ler (ayar açıksa) Orbit'te, diğer dosyalar uygun uygulamada açılır. */
+    fun viewIntent(context: Context, item: DownloadItem): Intent? {
+        val intent = target(context).viewIntent(item) ?: return null
+        val uri = intent.data
+        return if (uri != null && isPdf(item) && Prefs(context).openPdf) PdfActivity.intent(context, uri, item.fileName)
+        else intent
+    }
+
+    fun isPdf(item: DownloadItem): Boolean =
+        item.mimeType.equals(PdfActivity.MIME, ignoreCase = true) || item.fileName.endsWith(".pdf", ignoreCase = true)
 
     val activeCount: Int get() = tasks.size
 

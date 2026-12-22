@@ -14,6 +14,8 @@ class OrbitApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // PDF çizim süreci yetkisizdir: ayarlara ve WebView'e ulaşamaz, gerek de duymaz.
+        if (isIsolated()) return
         // Oluşturucu bağının bırakılma anı buna bakar (Ayarlar açıkken uygulama
         // hâlâ ön planda); ilk etkinlik başlamadan kurulmalı.
         AppVisibility.install(this)
@@ -47,4 +49,7 @@ class OrbitApp : Application() {
 
         if (prefs.adBlockEnabled) AdblockService.get(this).start()
     }
+
+    /** `Process.isIsolated()` Android 9'dan önce yok; kimlik aralığı aynıdır. */
+    private fun isIsolated(): Boolean = android.os.Process.myUid() % 100_000 in 90_000..99_999
 }

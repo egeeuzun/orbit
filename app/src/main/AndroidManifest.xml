@@ -157,6 +157,18 @@
             android:exported="false"
             android:label="@string/downloads_title" />
 
+        <!-- PDF görüntüleyici; çizim, yetkisiz ayrı bir süreçte yapılır. -->
+        <activity
+            android:name=".pdf.PdfActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false" />
+
+        <service
+            android:name=".pdf.PdfRenderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":pdf" />
+
         <service
             android:name=".download.DownloadService"
             android:exported="false"

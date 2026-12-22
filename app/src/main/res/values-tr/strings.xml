@@ -425,4 +425,11 @@
         <item quantity="other">Hatırlanan %1$d seçimi sil</item>
     </plurals>
     <string name="app_links_forgotten">Hatırlanan seçimler silindi</string>
+    <string name="pref_open_pdf">PDF\'leri Orbit\'te aç</string>
+    <string name="pref_open_pdf_sum">Kapalıyken PDF\'ler başka uygulamada açılır</string>
+    <string name="pdf_page">%1$d / %2$d</string>
+    <string name="pdf_go_to_page">Sayfaya git</string>
+    <string name="pdf_open_other">Başka uygulamada aç</string>
+    <string name="pdf_password">Bu PDF parolayla korunuyor. Başka bir uygulamada açabilirsiniz.</string>
+    <string name="pdf_failed">Bu PDF gösterilemiyor. Başka bir uygulamada deneyebilirsiniz.</string>
 </resources>
