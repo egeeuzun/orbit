@@ -98,6 +98,7 @@
             android:name=".ui.SettingsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:label="@string/settings"
+            android:theme="@style/Theme.Orbit.Settings"
             android:parentActivityName=".ui.MainActivity" />
 
         <activity

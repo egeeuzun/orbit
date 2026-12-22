@@ -297,13 +297,23 @@ class SettingsActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ satırlar
 
-    private fun categoryRows(): List<SettingsRow> = Page.values().map { p ->
+    private fun categoryRows(): List<SettingsRow> {
+        val rows = ArrayList<SettingsRow>()
+        for (p in Page.values()) {
+            // Gözle taranabilsin: arayüz, koruma, kaynaklar ve veri ayrı gruplar.
+            if (p == Page.BLOCKING || p == Page.DOWNLOADS || p == Page.DATA) rows.add(SettingsRow.Gap)
+            rows.add(categoryRow(p))
+        }
+        return rows
+    }
+
+    private fun categoryRow(p: Page): SettingsRow {
         val summary = if (p == Page.ABOUT) {
             getString(p.summary, com.orbit.browser.BuildConfig.VERSION_NAME)
         } else {
             getString(p.summary)
         }
-        SettingsRow.Action(p.title, getString(p.title), summary, p.icon).also { it.run = { openPage(p) } }
+        return SettingsRow.Action(p.title, getString(p.title), summary, p.icon).also { it.run = { openPage(p) } }
     }
 
     /** Arama ayrı bir dizin tutmaz: kategori sayfalarının satırlarını süzer. */
@@ -424,7 +434,7 @@ class SettingsActivity : AppCompatActivity() {
         rows.add(action(R.string.pref_update_lists, updateSummary()) { updateLists() })
         rows.add(action(R.string.pref_custom_rules, getString(R.string.pref_custom_rules_sum)) { editCustomRules() })
         rows.add(action(R.string.pref_custom_urls, customUrlsSummary()) { editCustomFilterUrls() })
-        rows.add(SettingsRow.Divider)
+        rows.add(SettingsRow.Gap)
         // Motor durumu: tıklanmayan bilgi satırı.
         rows.add(action(R.string.pref_engine_status, engineSummary(), run = null))
     }
@@ -445,7 +455,7 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this, SiteDataActivity::class.java))
         })
         // Geri alınamayan işlem diğerlerinden ayrı dursun.
-        rows.add(SettingsRow.Divider)
+        rows.add(SettingsRow.Gap)
         rows.add(action(R.string.pref_clear_now, danger = true) { confirmClearData() })
     }
 
@@ -949,7 +959,7 @@ private sealed class SettingsRow {
 
     data class Note(override val key: Int, val text: String, val warning: Boolean) : SettingsRow()
 
-    object Divider : SettingsRow() {
+    object Gap : SettingsRow() {
         override val key = 0
     }
 }
@@ -961,30 +971,60 @@ private sealed class SettingsRow {
 private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private var rows: List<SettingsRow> = emptyList()
+    /** Satırın gruptaki yerine göre zemini; köşeler yalnızca grubun uçlarında yuvarlak. */
+    private var shapes = IntArray(0)
+
+    private fun shapesOf(list: List<SettingsRow>): IntArray {
+        fun card(i: Int) = list.getOrNull(i).let { it is SettingsRow.Action || it is SettingsRow.Toggle }
+        return IntArray(list.size) { i ->
+            when {
+                card(i - 1) && card(i + 1) -> R.drawable.bg_setting_middle
+                card(i - 1) -> R.drawable.bg_setting_bottom
+                card(i + 1) -> R.drawable.bg_setting_top
+                else -> R.drawable.bg_setting_single
+            }
+        }
+    }
 
     fun replace(next: List<SettingsRow>) {
         rows = next
+        shapes = shapesOf(next)
         notifyDataSetChanged()
     }
 
     fun update(next: List<SettingsRow>) {
         val old = rows
+        val oldShapes = shapes
+        val nextShapes = shapesOf(next)
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
             override fun getNewListSize() = next.size
             override fun areItemsTheSame(o: Int, n: Int) =
                 old[o].javaClass == next[n].javaClass && old[o].key == next[n].key
-            override fun areContentsTheSame(o: Int, n: Int) = old[o] == next[n]
+            override fun areContentsTheSame(o: Int, n: Int) =
+                old[o] == next[n] && oldShapes[o] == nextShapes[n]
         }, false)
         rows = next
+        shapes = nextShapes
         diff.dispatchUpdatesTo(this)
     }
 
-    private class ActionHolder(val b: RowSettingBinding) : RecyclerView.ViewHolder(b.root) {
+    /** Aynı zemin yeniden kurulmaz: kaydırırken çizim nesnesi üretilmesin. */
+    private abstract class CardHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private var shape = 0
+
+        fun bindShape(res: Int) {
+            if (res == shape) return
+            shape = res
+            itemView.setBackgroundResource(res)
+        }
+    }
+
+    private class ActionHolder(val b: RowSettingBinding) : CardHolder(b.root) {
         val titleColors = b.rowTitle.textColors
     }
 
-    private class ToggleHolder(val b: RowSwitchBinding) : RecyclerView.ViewHolder(b.root) {
+    private class ToggleHolder(val b: RowSwitchBinding) : CardHolder(b.root) {
         val basePadding = b.root.paddingStart
     }
 
@@ -994,7 +1034,7 @@ private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.
         val textColors = b.root.textColors
     }
 
-    private class DividerHolder(view: View) : RecyclerView.ViewHolder(view)
+    private class GapHolder(view: View) : RecyclerView.ViewHolder(view)
 
     override fun getItemCount() = rows.size
 
@@ -1003,7 +1043,7 @@ private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.
         is SettingsRow.Toggle -> R.layout.row_switch
         is SettingsRow.Header -> R.layout.row_header
         is SettingsRow.Note -> R.layout.row_note
-        SettingsRow.Divider -> R.layout.row_divider
+        SettingsRow.Gap -> R.layout.row_gap
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -1036,11 +1076,12 @@ private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.
                 ViewCompat.setAccessibilityHeading(it.itemView, true)
             }
             R.layout.row_note -> NoteHolder(RowNoteBinding.inflate(inflater, parent, false))
-            else -> DividerHolder(inflater.inflate(R.layout.row_divider, parent, false))
+            else -> GapHolder(inflater.inflate(R.layout.row_gap, parent, false))
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        if (holder is CardHolder) holder.bindShape(shapes[position])
         when (val row = rows[position]) {
             is SettingsRow.Action -> {
                 val h = holder as ActionHolder
@@ -1080,7 +1121,7 @@ private class SettingsAdapter(private val onToggled: () -> Unit) : RecyclerView.
                     h.b.root.setTextColor(h.textColors)
                 }
             }
-            SettingsRow.Divider -> {}
+            SettingsRow.Gap -> {}
         }
     }
 
