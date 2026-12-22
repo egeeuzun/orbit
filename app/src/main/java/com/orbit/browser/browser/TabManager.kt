@@ -233,6 +233,8 @@ class TabManager(
         val index = _tabs.indexOf(tab)
         if (index < 0) return
         rememberClosed(tab, index)
+        // Kapatılan sekme yeniden açılırsa PDF adresinden yeniden alınır.
+        tab.pdf?.discard()
         _tabs.remove(tab)
         liveOrder.remove(tab)
         snapshots.drop(tab)
@@ -486,24 +488,49 @@ class TabManager(
     fun onDownloadStarted(tab: Tab): Boolean {
         if (tab !in _tabs) return false
         tab.pendingUrl = null
-        val web = tab.webView
-        val list = runCatching { web?.copyBackForwardList() }.getOrNull()
-        val hasPage = list != null && (0 until list.size).any {
-            val u = list.getItemAtIndex(it)?.url
-            u != null && u != BLANK
-        }
-        if (hasPage || tab.pageUrl.isNotEmpty() && tab.pageUrl != BLANK) return false
+        if (hasPage(tab)) return false
         if (tab.fromHome || (_tabs.size == 1 && tab.opener == null)) {
-            tab.fromHome = false
-            tab.isHome = true
-            tab.pageUrl = ""
-            tab.title = ""
-            // Başlangıç ekranının taşıyıcısı boş belge.
-            web?.loadUrl(BLANK)
+            blankToHome(tab)
             return true
         }
         close(tab)
         return true
+    }
+
+    /** Sekmede bir sayfa açıldı mı (yalnızca indirmeye dönüşen adres sayılmaz). */
+    private fun hasPage(tab: Tab): Boolean {
+        val list = runCatching { tab.webView?.copyBackForwardList() }.getOrNull()
+        return tab.pageUrl.isNotEmpty() && tab.pageUrl != BLANK ||
+            list != null && (0 until list.size).any {
+                val u = list.getItemAtIndex(it)?.url
+                u != null && u != BLANK
+            }
+    }
+
+    private fun blankToHome(tab: Tab) {
+        tab.fromHome = false
+        tab.isHome = true
+        tab.pageUrl = ""
+        tab.title = ""
+        // Başlangıç ekranının taşıyıcısı boş belge.
+        tab.webView?.loadUrl(BLANK)
+    }
+
+    /**
+     * Sekmede gezinilen adres PDF çıktı: aynı sekmede gösterilir. Altta sayfa
+     * varsa "geri" ona, adres başlangıç ekranından girildiyse oraya döner;
+     * sekme bu bağlantı için açıldıysa kapanır.
+     */
+    fun showPdf(tab: Tab, create: (ownsTab: Boolean) -> com.orbit.browser.pdf.PdfPage) {
+        if (tab !in _tabs) return
+        tab.pendingUrl = null
+        var owns = false
+        if (!hasPage(tab)) {
+            owns = !tab.fromHome && (tab.fromExternal || _tabs.size > 1)
+            blankToHome(tab)
+            if (owns) tab.startedAtHome = false
+        }
+        tab.pdf = create(owns)
     }
 
     fun isDormant(tab: Tab): Boolean = !tab.isLive && !idleHome(tab)

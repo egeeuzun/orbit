@@ -461,6 +461,13 @@ class PdfView(context: Context) : View(context) {
         return true
     }
 
+    /** Araç çubuğundaki − / +; ekranın ortası yerinde kalır. */
+    fun zoomBy(factor: Float) {
+        if (ratios.isEmpty()) return
+        scroller.forceFinished(true)
+        zoomTo(scale * factor, width / 2f, height / 2f)
+    }
+
     fun goToPage(page: Int) {
         if (page !in ratios.indices) return
         scroller.forceFinished(true)

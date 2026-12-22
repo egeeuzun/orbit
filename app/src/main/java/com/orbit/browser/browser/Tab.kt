@@ -117,6 +117,10 @@ class Tab(val id: Long, val incognito: Boolean) {
 
     /** Sekmede açık PDF; web sayfasının (ya da başlangıç ekranının) üstünde durur. */
     var pdf: com.orbit.browser.pdf.PdfPage? = null
+        set(value) {
+            if (field !== value) field?.discard()
+            field = value
+        }
 
     /** Kullanıcı başlangıç ekranını mı görüyor (üstünde PDF yok). */
     val showsHome: Boolean get() = isHome && pdf == null

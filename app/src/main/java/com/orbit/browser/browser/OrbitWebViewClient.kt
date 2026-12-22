@@ -427,7 +427,11 @@ class OrbitWebViewClient(
         val seg = uri.lastPathSegment ?: return false
         val dot = seg.lastIndexOf('.')
         if (dot < 0) return false
-        return seg.substring(dot + 1).lowercase() in FILE_EXTENSIONS
+        val ext = seg.substring(dot + 1).lowercase()
+        // PDF gösterilecekse WebView isteği kendisi yapar: yanıt gerçekten
+        // PDF ise DownloadListener'a düşer, ".pdf" ile biten bir web sayfasıysa açılır.
+        if (ext == "pdf" && prefs.openPdf) return false
+        return ext in FILE_EXTENSIONS
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {

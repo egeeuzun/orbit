@@ -154,7 +154,7 @@ class Prefs(context: Context) {
             sp.edit { putInt(KEY_BLOCK_LEVEL, v) }
         }
 
-    /** İndirilen PDF'ler Orbit'in kendi görüntüleyicisinde açılsın. */
+    /** PDF'ler indirilmeden Orbit'in kendi görüntüleyicisinde açılsın. */
     var openPdf: Boolean
         get() = sp.getBoolean(KEY_OPEN_PDF, true)
         set(v) = sp.edit { putBoolean(KEY_OPEN_PDF, v) }

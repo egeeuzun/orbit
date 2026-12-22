@@ -29,6 +29,9 @@ Version bumped from 2.7 to 2.8 (version code 2800).
 - **Built-in download manager** with several connections per download,
   pause and resume, and a Downloads screen. It can be turned off to use the
   system download manager.
+- **PDF viewer:** PDF links open in the tab without being downloaded, as in
+  Chrome and Firefox. The toolbar has the page number, zoom, print and
+  download. Files a site sends as a download are still downloaded.
 - **QR code scanner** from the camera or an image, on the start page and in
   the menu.
 - **Find in page** bar as in Chrome, with a match count and previous/next.

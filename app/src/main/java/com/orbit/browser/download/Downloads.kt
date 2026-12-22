@@ -3,12 +3,18 @@ package com.orbit.browser.download
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import com.orbit.browser.R
 import com.orbit.browser.data.Prefs
 import com.orbit.browser.pdf.PdfPage
 import com.orbit.browser.ui.MainActivity
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 /**
  * Orbit'in kendi indirme yöneticisi. Bazı üretici ROM'larında (Samsung,
@@ -128,7 +134,45 @@ object Downloads {
     fun pdfPage(context: Context, item: DownloadItem, ownsTab: Boolean): PdfPage? {
         if (item.state != DownloadItem.State.DONE || !isPdf(item)) return null
         val uri = target(context).viewIntent(item)?.data ?: return null
-        return PdfPage(uri, item.fileName, PdfPage.webUrl(item.url), ownsTab)
+        return PdfPage.downloaded(uri, item.fileName, PdfPage.webUrl(item.url), ownsTab)
+    }
+
+    /**
+     * Görüntülenen PDF'i İndirilenler'e kaydeder: ağdan yeniden alınmaz,
+     * önbellekteki kopya yazılır. [done] ana iş parçacığında çağrılır.
+     */
+    fun savePdf(context: Context, file: File, name: String, url: String, done: (Boolean) -> Unit) {
+        val target = target(context)
+        val now = System.currentTimeMillis()
+        val fileName = if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"
+        val item = DownloadItem(now, url, fileName, PdfPage.MIME, null, null, null, now)
+        thread(name = "pdf-save") {
+            val ok = try {
+                FileInputStream(file).channel.use { from ->
+                    target.openChannel(item).use { to ->
+                        val size = from.size()
+                        var at = 0L
+                        while (at < size) {
+                            val n = from.transferTo(at, size - at, to)
+                            if (n <= 0) throw IOException("Dosya yazılamadı")
+                            at += n
+                        }
+                        item.total = size
+                    }
+                }
+                target.close(item)
+                target.publish(item)
+                item.state = DownloadItem.State.DONE
+                item.completedAt = System.currentTimeMillis()
+                DownloadStore.add(item)
+                true
+            } catch (_: Exception) {
+                target.close(item)
+                target.delete(item)
+                false
+            }
+            Handler(Looper.getMainLooper()).post { done(ok) }
+        }
     }
 
     fun isPdf(item: DownloadItem): Boolean =
