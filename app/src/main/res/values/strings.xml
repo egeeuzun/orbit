@@ -431,4 +431,19 @@
     <string name="resubmit_title">Resend form?</string>
     <string name="resubmit_message">This page was loaded with information you submitted. Reloading sends it again, which can repeat an action such as a purchase.</string>
     <string name="resubmit_send">Resend</string>
+    <string name="app_link_title">Open in the %1$s app?</string>
+    <string name="app_link_title_many">Open in an app?</string>
+    <string name="app_link_open">Open in %1$s</string>
+    <string name="app_link_stay">Stay on site</string>
+    <string name="app_link_remember">Remember my choice for %1$s</string>
+    <string name="app_link_incognito">You are in a private tab. The app may recognize you and keep a record of this visit.</string>
+    <string name="pref_app_links">Links that apps can open</string>
+    <string name="app_links_ask">Ask every time</string>
+    <string name="app_links_never">Always stay on site</string>
+    <string name="app_links_always">Always open in the app</string>
+    <plurals name="app_links_forget">
+        <item quantity="one">Forget %1$d saved choice</item>
+        <item quantity="other">Forget %1$d saved choices</item>
+    </plurals>
+    <string name="app_links_forgotten">Saved choices cleared</string>
 </resources>

@@ -56,7 +56,12 @@ class ListActivity : AppCompatActivity() {
     }
 
     private fun reload() {
-        val items = if (mode == MODE_BOOKMARKS) db.bookmarks() else db.history()
+        // Sorgu bekleyen yazımların arkasına girer: silme sonrası liste günceldir.
+        if (mode == MODE_BOOKMARKS) db.bookmarksAsync(-1, ::show) else db.historyAsync(::show)
+    }
+
+    private fun show(items: List<BrowserDb.Entry>) {
+        if (isFinishing || isDestroyed) return
         adapter.submit(items)
         binding.emptyView.setText(
             if (mode == MODE_BOOKMARKS) R.string.empty_bookmarks else R.string.empty_history
@@ -93,7 +98,7 @@ class ListActivity : AppCompatActivity() {
 
     private fun delete(entry: BrowserDb.Entry) {
         if (mode == MODE_BOOKMARKS) db.removeBookmark(entry.url) else db.removeHistory(entry.url)
-        binding.list.postDelayed({ if (!isFinishing) reload() }, 150)
+        reload()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -109,7 +114,7 @@ class ListActivity : AppCompatActivity() {
                 .setPositiveButton(R.string.clear) { _, _ ->
                     db.clearHistory()
                     com.orbit.browser.data.BrowsingData.forgetClosedTabs()
-                    binding.list.postDelayed({ reload() }, 150)
+                    reload()
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()

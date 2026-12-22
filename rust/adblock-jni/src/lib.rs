@@ -12,8 +12,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use adblock::lists::{FilterSet, ParseOptions};
+use adblock::regex_manager::RegexManagerDiscardPolicy;
 use adblock::request::Request;
 use adblock::Engine;
+use std::time::Duration;
 
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobjectArray, JNI_FALSE, JNI_TRUE};
@@ -47,6 +49,13 @@ struct Handle {
 
 impl Handle {
     fn new(engine: Engine) -> Self {
+        // Varsayılan 3 dakikada kullanılmayan derlenmiş ifadeler atılıyor:
+        // bir sayfayı okuyup bağlantıya dokunan kullanıcıda hepsi yeni
+        // sayfanın ilk isteklerinde, ortak kilit altında baştan derleniyordu.
+        engine.set_regex_discard_policy(RegexManagerDiscardPolicy {
+            cleanup_interval: Duration::from_secs(60),
+            discard_unused_time: Duration::from_secs(20 * 60),
+        });
         Handle {
             engine: Arc::new(engine),
             poisoned: AtomicBool::new(false),

@@ -151,6 +151,10 @@ class AdblockService private constructor(context: Context) {
     /** Uygulama açılışında çağrılır; hızlı yol diskteki derlenmiş motordur. */
     fun start() {
         if (state == State.LOADING) return
+        // Web uygulaması penceresi de çağırır. Çalışan motoru yeniden yüklemek
+        // 11 MB'ı baştan ısıtıp derlenmiş düzenli ifadeleri ve karar
+        // önbelleğini boşa atıyordu; değişiklikler [refresh]/[rebuild]'den gelir.
+        if (state == State.READY && engine.isValid() && !engine.poisoned) return
         publish(State.LOADING)
         io.execute {
             try {
@@ -309,13 +313,17 @@ class AdblockService private constructor(context: Context) {
         if (now - prefs.lastListUpdate > UPDATE_INTERVAL_MS &&
             now - prefs.lastListAttempt > RETRY_INTERVAL_MS
         ) {
-            io.execute {
-                try {
-                    refreshNow(force = false)
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Otomatik güncelleme atlandı: ${t.message}")
+            // Megabaytlarca indirme ve olası yeniden derleme, kullanıcının
+            // açılıştaki ilk sayfasıyla ağ ve işlemci için yarışmasın.
+            main.postDelayed({
+                io.execute {
+                    try {
+                        refreshNow(force = false)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Otomatik güncelleme atlandı: ${t.message}")
+                    }
                 }
-            }
+            }, AUTO_UPDATE_DELAY_MS)
         }
     }
 
@@ -833,6 +841,7 @@ class AdblockService private constructor(context: Context) {
 
         private const val BUNDLED_LIST = "default_filters.txt"
         private const val UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
+        private const val AUTO_UPDATE_DELAY_MS = 30_000L
         private const val RETRY_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val MIN_LIST_BYTES = 256
 

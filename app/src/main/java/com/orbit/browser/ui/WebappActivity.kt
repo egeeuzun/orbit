@@ -57,7 +57,7 @@ class WebappActivity : ComponentActivity(), OrbitWebViewClient.Callbacks, OrbitC
         val prefs = Prefs(this)
         adblock = AdblockService.get(this)
         adblockEnabled = prefs.adBlockEnabled
-        adblock.start()
+        if (adblockEnabled) adblock.start()
 
         val bridge = CosmeticBridge(adblock) { prefs.adBlockEnabled && prefs.cosmeticFiltering }
         web = WebViewFactory.create(this, prefs, bridge, false)

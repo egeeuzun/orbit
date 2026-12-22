@@ -91,11 +91,15 @@ class SourceActivity : AppCompatActivity() {
 
         val cookies = if (incognito) null else CookieManager.getInstance().getCookie(url)
         thread(name = "view-source", isDaemon = true) {
-            val result = runCatching { fetch(url, userAgent, cookies) }
+            val result = runCatching {
+                // Kaçışlama da burada: 5 MB'lık kaynakta ana iş parçacığını kilitliyordu.
+                val (text, truncated) = fetch(url, userAgent, cookies)
+                render(text) to truncated
+            }
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                result.onSuccess { (text, truncated) ->
-                    webView.loadDataWithBaseURL(null, render(text), "text/html", "utf-8", null)
+                result.onSuccess { (html, truncated) ->
+                    webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
                     webView.visibility = View.VISIBLE
                     progress.visibility = View.GONE
                     if (truncated) {

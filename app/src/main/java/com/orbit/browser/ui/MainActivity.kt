@@ -37,6 +37,7 @@ import kotlin.math.max
 import com.orbit.browser.AppVisibility
 import com.orbit.browser.R
 import com.orbit.browser.adblock.AdblockService
+import com.orbit.browser.browser.AppLinks
 import com.orbit.browser.browser.OrbitChromeClient
 import com.orbit.browser.browser.DownloadHelper
 import com.orbit.browser.browser.FaviconStore
@@ -240,8 +241,42 @@ class MainActivity : AppCompatActivity(),
      * Sayfa sesi arka plandayken başlar ya da biterse bekletici bildirim
      * ona göre açılıp kapanır: radyo susunca bildirim de gider.
      */
-    private val mediaStateListener = MediaPlaybackTracker.Listener { playing ->
-        if (foreground || isFinishing) return@Listener
+    private val mediaStateListener = object : MediaPlaybackTracker.Listener {
+        override fun onPlaybackChanged(playing: Boolean) = onMediaStateChanged(playing)
+
+        override fun onResumeRequested() {
+            if (foreground || isFinishing || !::tabs.isInitialized) return
+            // Duraklatılmış sayfa "oynat" iletisinden önce uyandırılır;
+            // oynatma başlamazsa süre dolunca yine durur.
+            tabs.resumeFromBackground()
+            scheduleBackgroundPause()
+        }
+    }
+
+    /**
+     * Arka planda ses sustuktan bir süre sonra sayfa da durdurulur. Eskiden
+     * duraklatma yalnızca [onStop] anında ses yoksa yapılıyordu: sonradan
+     * biten ya da bildirimden duraklatılan seste sayfanın betikleri ve ağ
+     * yoklamaları kullanıcı dönene kadar sürüyordu. Bekleme, çalma
+     * listesinde iki parça arasında hizmet kapanmasın diye: Android 12+
+     * arka plandan yeniden başlatmaya izin vermeyebilir.
+     */
+    private val backgroundPause = Runnable {
+        if (foreground || isFinishing || MediaPlaybackTracker.isPlaying) return@Runnable
+        // Bildirimden duraklatıldıysa hizmet "Oynat" düğmesiyle kalır;
+        // sayfa kendi kendine sustuysa bildirim de gider.
+        if (!MediaKeepAliveService.userPaused) MediaKeepAliveService.stop(this)
+        // Zamanlayıcılar süreç geneli: web uygulaması penceresi öndeyken durdurulmaz.
+        if (!AppVisibility.isVisible) tabs.pauseForBackground()
+    }
+
+    private fun scheduleBackgroundPause() {
+        recoveryHandler.removeCallbacks(backgroundPause)
+        recoveryHandler.postDelayed(backgroundPause, BACKGROUND_PAUSE_DELAY_MS)
+    }
+
+    private fun onMediaStateChanged(playing: Boolean) {
+        if (foreground || isFinishing) return
         // Arka planda ses başladı/bitti: son çare açıksa oluşturucu ses
         // sürerken korunur, susunca yine ana süreçten önce öldürülebilir.
         // Sistem ses durumu (isMusicActive) gecikebilir; dinleyicinin
@@ -250,11 +285,10 @@ class MainActivity : AppCompatActivity(),
             tabs.updateRendererPriority(playing || MediaKeepAliveService.userPaused)
         }
         if (playing) {
+            recoveryHandler.removeCallbacks(backgroundPause)
             startMediaService()
-        } else if (!MediaKeepAliveService.userPaused) {
-            // Bildirimden duraklatıldıysa hizmet "Oynat" düğmesiyle kalır;
-            // sayfa kendi kendine sustuysa bildirim de gider.
-            MediaKeepAliveService.stop(this)
+        } else {
+            scheduleBackgroundPause()
         }
     }
 
@@ -486,6 +520,7 @@ class MainActivity : AppCompatActivity(),
     override fun onStart() {
         super.onStart()
         foreground = true
+        recoveryHandler.removeCallbacks(backgroundPause)
         // Uygulama ön plana dönünce keepalive gereksiz — bildirim susar.
         MediaKeepAliveService.stop(this)
         if (::tabs.isInitialized) {
@@ -556,6 +591,7 @@ class MainActivity : AppCompatActivity(),
     override fun onDestroy() {
         authDialog?.dismiss()
         sslSheet?.dismiss()
+        appSheet?.dismiss()
         binding.root.removeCallbacks(backLongPress)
         // Oluşturucu kurtarma ve kaydırma gecikmeleri etkinliği tutmasın.
         recoveryTab = null
@@ -643,6 +679,15 @@ class MainActivity : AppCompatActivity(),
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // Uygulamadan her çıkışta gelir, bellek baskısı değildir. Eşiklerin
+        // sayısal sırası yüzünden "bellek az" sayılınca Ana ekrana gidip
+        // dönmek bütün arka plan sekmelerini uyutuyor, sekme değiştirince
+        // sayfa yeniden yükleniyor ve yarım form siliniyordu. Yalnızca
+        // motorun boş sayfaları geri verilir.
+        if (level == TRIM_MEMORY_UI_HIDDEN) {
+            adblock.releaseFreeMemory()
+            return
+        }
         // Sistem bellek istediğinde arka plan sekmeleri hemen uyutulur;
         // kritik baskıda uyuyanların geçmiş paketleri de atılır.
         val critical = level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL
@@ -2284,6 +2329,17 @@ class MainActivity : AppCompatActivity(),
         intent.clipData = null
         intent.removeExtra("browser_fallback_url")
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val data = intent.dataString
+        // Mağaza sayfası "sitede kal"ın karşılığı değildir.
+        val page = data.takeIf(UrlUtils::isHttp)
+            ?: fallback.takeIf { UrlUtils.isHttp(it) && UrlUtils.host(it) != "play.google.com" }
+        val apps = if (intent.`package` == packageName) emptyList() else appLinks.appsFor(intent)
+        if (apps.isNotEmpty()) {
+            offerApps(tab, apps, intent, page) {
+                if (page != null && page != tab.pageUrl) tab.webView?.loadUrl(page, tabs.extraHeaders())
+            }
+            return true
+        }
         // Orbit'in kendisine dönen istek döngü olurdu; o da yedeğe düşer.
         val opened = intent.`package` != packageName && try {
             startActivity(intent)
@@ -2298,6 +2354,80 @@ class MainActivity : AppCompatActivity(),
             else toast(getString(R.string.no_app_for_link))
         }
         return true
+    }
+
+    private val appLinks by lazy { AppLinks(this) }
+    private var appSheet: android.app.Dialog? = null
+
+    override fun onWebLink(tab: Tab, uri: Uri, from: String, proceed: () -> Unit): Boolean {
+        if (prefs.appLinkMode == Prefs.APP_LINKS_NEVER || tab !== tabs.current) return false
+        val web = tab.webView
+        val apps = appLinks.appsFor(uri, from)
+        if (apps.isEmpty()) return false
+        val url = uri.toString()
+        // Sorulmayacaksa gezinme hiç kesilmez.
+        if (appLinks.remembered(AppLinks.siteKey(url))?.stay == true) return false
+        offerApps(tab, apps, AppLinks.webIntent(uri), url) {
+            if (web == null || tab.webView === web) proceed()
+        }
+        return true
+    }
+
+    /**
+     * Ayara ya da hatırlanan seçime göre uygulamayı açar, yoksa sorar.
+     * [page]: bağlantının sitedeki karşılığı; yoksa (yalnızca uygulamada
+     * açılabilen `intent:`) seçim hatırlanmaz ve "sitede kal" ayarı sorar.
+     * Gizli sekmede her zaman sorulur: uygulama kullanıcıyı tanıyabilir.
+     */
+    private fun offerApps(
+        tab: Tab,
+        apps: List<AppLinks.App>,
+        intent: Intent,
+        page: String?,
+        stay: () -> Unit
+    ) {
+        if (isFinishing || appSheet?.isShowing == true) return
+        val key = AppLinks.siteKey(page)
+        val saved = if (page == null) null else appLinks.remembered(key)
+        if (page != null && (prefs.appLinkMode == Prefs.APP_LINKS_NEVER || saved?.stay == true)) {
+            stay()
+            return
+        }
+        val open = { app: AppLinks.App ->
+            if (AppLinks.launch(this, intent, app.pkg)) {
+                // Yönlendirme sırasında kesilen gezinmeden açık sayfaya dönülür.
+                tab.webView?.stopLoading()
+                (tab.webView as? com.orbit.browser.browser.OrbitWebView)?.committedUrl?.let { tab.pageUrl = it }
+                isLoading = false
+                refreshChrome()
+            } else {
+                stay()
+            }
+        }
+        if (!tab.incognito) {
+            val auto = apps.firstOrNull { it.pkg == saved?.pkg }
+                ?: apps.singleOrNull()?.takeIf { prefs.appLinkMode == Prefs.APP_LINKS_ALWAYS }
+            if (auto != null) {
+                open(auto)
+                return
+            }
+        }
+        hideKeyboard()
+        appSheet = OpenInAppSheet(
+            context = this,
+            apps = apps,
+            url = UrlUtils.forDisplay(page),
+            rememberHost = if (tab.incognito) "" else key,
+            incognito = tab.incognito,
+            onApp = { app, remember ->
+                if (remember) appLinks.remember(key, AppLinks.Choice(app.pkg))
+                open(app)
+            },
+            onStay = { remember ->
+                if (remember) appLinks.remember(key, AppLinks.Choice(null))
+                stay()
+            }
+        ).show()
     }
 
     override fun onMainFrameSslError(tab: Tab, url: String, error: android.net.http.SslError) {
@@ -2705,12 +2835,19 @@ class MainActivity : AppCompatActivity(),
             Toast.makeText(this, R.string.popup_blocked, Toast.LENGTH_SHORT).show()
             return true
         }
-        // Aynı gerekçe onNewIntent'teki gibi: odak yeni sekmeye geçmeden önce
-        // temizlenmezse eski sekmenin URL'si çubukta kalıyor.
-        hideKeyboard()
-        hideSuggestions()
-        tabs.newTab(url, tabs.current?.incognito == true, select = true, parent = tabs.current)
-        refreshChromeNow()
+        val parent = tabs.current
+        val open = {
+            // Aynı gerekçe onNewIntent'teki gibi: odak yeni sekmeye geçmeden önce
+            // temizlenmezse eski sekmenin URL'si çubukta kalıyor.
+            hideKeyboard()
+            hideSuggestions()
+            tabs.newTab(url, parent?.incognito == true, select = true, parent = parent)
+            refreshChromeNow()
+        }
+        val uri = Uri.parse(url)
+        val asked = parent != null && UrlUtils.isHttp(src) &&
+            !AppLinks.sameSite(src, uri) && onWebLink(parent, uri, src) { open() }
+        if (!asked) open()
         return true
     }
 
@@ -2906,6 +3043,9 @@ class MainActivity : AppCompatActivity(),
 
         /** Adres çubuğu önerileri için yazma duraksaması. */
         const val SUGGEST_DEBOUNCE_MS = 150L
+
+        /** Arka planda ses susunca sayfanın durdurulmasına kadar beklenen süre. */
+        const val BACKGROUND_PAUSE_DELAY_MS = 20_000L
 
         const val ID_NEW_TAB = 1
         const val ID_NEW_INCOGNITO = 2

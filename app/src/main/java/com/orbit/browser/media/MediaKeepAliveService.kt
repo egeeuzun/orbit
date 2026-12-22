@@ -97,6 +97,7 @@ class MediaKeepAliveService : Service() {
                 return START_NOT_STICKY
             }
         }
+        pendingStarts--
         intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }?.let { title = it }
         intent?.getStringExtra(EXTRA_SUBTITLE)?.let { subtitle = it }
         ensureChannel()
@@ -104,6 +105,10 @@ class MediaKeepAliveService : Service() {
         // WebView) hizmet zaten yalnız ses çalarken başlatıldığı için "çalıyor".
         playing = !userPaused
         render(playing)
+        if (stopRequested && pendingStarts <= 0) {
+            stopForegroundCompat()
+            stopSelf()
+        }
         // START_STICKY değil: süreç öldükten sonra sistem hizmeti boş bir
         // niyetle yeniden başlatıyor ve hiçbir ses çalmadığı hâlde
         // "Orbit ses çalıyor" bildirimi geri geliyordu.
@@ -319,6 +324,8 @@ class MediaKeepAliveService : Service() {
             val intent = Intent(context, MediaKeepAliveService::class.java)
                 .putExtra(EXTRA_TITLE, title.orEmpty())
                 .putExtra(EXTRA_SUBTITLE, subtitle.orEmpty())
+            pendingStarts++
+            stopRequested = false
             // Android 12+ uygulama tamamen arka plandayken ön plan hizmeti
             // başlatmayı reddedebilir; bu bir çökme sebebi olmamalı.
             try {
@@ -328,11 +335,25 @@ class MediaKeepAliveService : Service() {
                     context.startService(intent)
                 }
             } catch (t: Throwable) {
+                pendingStarts--
                 Log.w(TAG, "Medya hizmeti başlatılamadı: " + t.message)
             }
         }
 
+        /**
+         * Başlatılmış ama [onStartCommand]'e ulaşmamış istek sayısı (yalnızca
+         * ana iş parçacığı). O arada `stopService` Android 8+'da çökme
+         * sebebidir (Ana ekrana gidip hemen dönmek): hizmet, bildirimini
+         * gösterdikten sonra kendini kapatır.
+         */
+        private var pendingStarts = 0
+        private var stopRequested = false
+
         fun stop(context: Context) {
+            if (pendingStarts > 0) {
+                stopRequested = true
+                return
+            }
             context.stopService(Intent(context, MediaKeepAliveService::class.java))
         }
     }

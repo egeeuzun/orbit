@@ -9,12 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.text.format.Formatter
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.orbit.browser.R
 import com.orbit.browser.ui.DownloadsActivity
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * İndirme sürerken süreci ön planda tutar (ROM'ların arka plan
@@ -29,6 +32,7 @@ class DownloadService : Service() {
             Downloads.pauseAll()
             return START_NOT_STICKY
         }
+        pendingStarts.decrementAndGet()
         DownloadNotifier.ensureChannels(this)
         val n = DownloadNotifier.buildProgress(this)
         try {
@@ -40,7 +44,7 @@ class DownloadService : Service() {
         } catch (t: Throwable) {
             Log.w(TAG, "Ön plan başlatılamadı: ${t.message}")
         }
-        if (Downloads.activeCount == 0) stopSelf()
+        if (Downloads.activeCount == 0 && pendingStarts.get() == 0) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -54,18 +58,33 @@ class DownloadService : Service() {
         private const val TAG = "DownloadService"
         const val ACTION_PAUSE_ALL = "com.orbit.browser.download.PAUSE_ALL"
 
+        /**
+         * Başlatılmış ama [onStartCommand]'e henüz ulaşmamış istekler. Bu
+         * arada `stopService` çağrılırsa Android 8+ "startForeground
+         * çağrılmadı" diye uygulamayı çökertir (anında başarısız olan indirme).
+         */
+        private val pendingStarts = AtomicInteger(0)
+        private val main = Handler(Looper.getMainLooper())
+
         fun start(context: Context) {
             val i = Intent(context, DownloadService::class.java)
+            pendingStarts.incrementAndGet()
             try {
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
             } catch (t: Throwable) {
                 // Uygulama tamamen arka plandayken reddedilebilir; indirme yine de sürer.
+                pendingStarts.decrementAndGet()
                 Log.w(TAG, "İndirme hizmeti başlatılamadı: ${t.message}")
             }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, DownloadService::class.java))
+            // Bekleyen başlatma varsa hizmet, ön plana geçince kendini kapatır.
+            main.post {
+                if (pendingStarts.get() == 0 && Downloads.activeCount == 0) {
+                    context.stopService(Intent(context, DownloadService::class.java))
+                }
+            }
         }
     }
 }

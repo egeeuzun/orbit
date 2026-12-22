@@ -67,6 +67,9 @@ class HomeView @JvmOverloads constructor(
         binding.shortcutGrid.layoutManager = GridLayoutManager(context, columns)
         binding.shortcutGrid.adapter = adapter
         binding.shortcutGrid.setHasFixedSize(true)
+        // Bütün kutucuklar aynı anda ekranda; varsayılan 5'lik havuz her
+        // tazelemede kalanların yeniden şişirilmesi demekti.
+        binding.shortcutGrid.recycledViewPool.setMaxRecycledViews(0, columns * 4)
         binding.homeSearchBox.setOnClickListener { onSearchBoxClick?.invoke() }
         binding.homeQr.setOnClickListener { onQrClick?.invoke() }
     }
@@ -205,6 +208,12 @@ class HomeView @JvmOverloads constructor(
         private var pinnedCount = 0
 
         fun submit(pinned: List<BrowserDb.Entry>, auto: List<BrowserDb.Entry>) {
+            if (pinnedCount == pinned.size && items == pinned + auto) {
+                // Liste aynı: kutucuklar yerinde kalır, yalnızca bu arada
+                // inmiş olabilecek simgeler sorulur.
+                notifyItemRangeChanged(0, items.size, ICON_ONLY)
+                return
+            }
             items.clear()
             items.addAll(pinned)
             items.addAll(auto)
@@ -214,6 +223,17 @@ class HomeView @JvmOverloads constructor(
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             Holder(ItemShortcutBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+        override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+            val host = holder.host
+            if (host == null || payloads.isEmpty() || payloads.any { it !== ICON_ONLY }) {
+                onBindViewHolder(holder, position)
+                return
+            }
+            // Görünen simge, yenisi hazır olana kadar silinmez.
+            val cached = FaviconStore.cached(host)
+            if (cached != null) showIcon(holder, cached) else loadIcon(holder, host)
+        }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             if (position == items.size) {
@@ -250,7 +270,11 @@ class HomeView @JvmOverloads constructor(
             holder.host = host
             val cached = FaviconStore.cached(host)
             showIcon(holder, cached)
-            if (cached != null || host.isEmpty()) return
+            if (cached == null) loadIcon(holder, host)
+        }
+
+        private fun loadIcon(holder: Holder, host: String) {
+            if (host.isEmpty()) return
             FaviconStore.iconAsync(context, host, iconTargetPx) { bitmap ->
                 if (bitmap != null && holder.host == host) showIcon(holder, bitmap)
             }
@@ -289,6 +313,8 @@ class HomeView @JvmOverloads constructor(
     }
 
     companion object {
+        private val ICON_ONLY = Any()
+
         /** `item_shortcut.xml` içindeki kutucuk boyu. Sekme şeridi de favicon
          *  önbelleğini paylaşmak için aynı boyutu ister. */
         const val ICON_DP = 48

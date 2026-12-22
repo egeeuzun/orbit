@@ -410,4 +410,19 @@
     <string name="resubmit_title">Form yeniden gönderilsin mi?</string>
     <string name="resubmit_message">Bu sayfa gönderdiğiniz bilgilerle açıldı. Yenilemek bilgileri yeniden gönderir; satın alma gibi bir işlem tekrarlanabilir.</string>
     <string name="resubmit_send">Yeniden gönder</string>
+    <string name="app_link_title">%1$s uygulamasında açılsın mı?</string>
+    <string name="app_link_title_many">Uygulamada açılsın mı?</string>
+    <string name="app_link_open">%1$s uygulamasında aç</string>
+    <string name="app_link_stay">Sitede kal</string>
+    <string name="app_link_remember">%1$s için seçimimi hatırla</string>
+    <string name="app_link_incognito">Gizli sekmedesiniz. Uygulama sizi tanıyabilir ve bu ziyareti kaydedebilir.</string>
+    <string name="pref_app_links">Uygulamaların açabildiği bağlantılar</string>
+    <string name="app_links_ask">Her seferinde sor</string>
+    <string name="app_links_never">Hep sitede kal</string>
+    <string name="app_links_always">Hep uygulamada aç</string>
+    <plurals name="app_links_forget">
+        <item quantity="one">Hatırlanan %1$d seçimi sil</item>
+        <item quantity="other">Hatırlanan %1$d seçimi sil</item>
+    </plurals>
+    <string name="app_links_forgotten">Hatırlanan seçimler silindi</string>
 </resources>

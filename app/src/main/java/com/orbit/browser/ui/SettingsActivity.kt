@@ -155,6 +155,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.searchSuggestions
         ) { prefs.searchSuggestions = it }
         action(getString(R.string.home_page), homePageSummary()) { editHomePage() }
+        action(getString(R.string.pref_app_links), appLinkSummary()) { chooseAppLinks() }
         action(
             getString(R.string.pref_home_background),
             getString(if (prefs.homeBackgroundStamp != 0L) R.string.home_background_custom else R.string.home_background_none)
@@ -174,7 +175,11 @@ class SettingsActivity : AppCompatActivity() {
         switch(
             getString(R.string.pref_adblock), getString(R.string.pref_adblock_sum),
             prefs.adBlockEnabled
-        ) { prefs.adBlockEnabled = it }
+        ) {
+            prefs.adBlockEnabled = it
+            // Kapalıyken açılan uygulamada motor hiç yüklenmemiştir.
+            if (it) adblock.start()
+        }
         action(getString(R.string.pref_block_level), blockLevelSummary()) { chooseBlockLevel() }
         switch(
             getString(R.string.pref_cosmetic), getString(R.string.pref_cosmetic_sum),
@@ -402,6 +407,39 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    private val appLinkModes = listOf(
+        Prefs.APP_LINKS_ASK to R.string.app_links_ask,
+        Prefs.APP_LINKS_NEVER to R.string.app_links_never,
+        Prefs.APP_LINKS_ALWAYS to R.string.app_links_always
+    )
+
+    private fun appLinkSummary(): String =
+        getString(appLinkModes.first { it.first == prefs.appLinkMode }.second)
+
+    private fun chooseAppLinks() {
+        val links = com.orbit.browser.browser.AppLinks(this)
+        val saved = links.rememberedCount
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.pref_app_links)
+            .setSingleChoiceItems(
+                appLinkModes.map { getString(it.second) }.toTypedArray(),
+                appLinkModes.indexOfFirst { it.first == prefs.appLinkMode }
+            ) { dialog, which ->
+                prefs.appLinkMode = appLinkModes[which].first
+                dialog.dismiss()
+                build()
+            }
+            .setNegativeButton(R.string.cancel, null)
+        // "Bu site için hatırla" ile kaydedilen seçimler buradan sıfırlanır.
+        if (saved > 0) {
+            builder.setNeutralButton(resources.getQuantityString(R.plurals.app_links_forget, saved, saved)) { _, _ ->
+                links.forgetAll()
+                toast(getString(R.string.app_links_forgotten))
+            }
+        }
+        builder.show()
+    }
+
     /** Başlangıç ekranının iç adresi (`orbit://home`) kullanıcıya gösterilmez. */
     private fun homePageSummary(): String =
         if (prefs.homePage == Prefs.HOME_URL) getString(R.string.home_start_screen) else prefs.homePage
@@ -469,6 +507,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun updateLists() {
         toast(getString(R.string.updating_lists))
         adblock.refresh { ok ->
+            // İndirme sürerken ekran kapatılmış olabilir.
+            if (isFinishing || isDestroyed) return@refresh
             toast(getString(if (ok) R.string.lists_updated else R.string.lists_update_failed))
             build()
         }

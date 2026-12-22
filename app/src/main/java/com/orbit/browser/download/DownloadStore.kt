@@ -8,6 +8,7 @@ import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * İndirme listesi: bellekte tutulur, `files/downloads.json` dosyasına
@@ -73,11 +74,16 @@ object DownloadStore {
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
+    /** Kuyrukta henüz başlamamış bir yazım var mı; varsa o zaten son durumu yazar. */
+    private val saveQueued = AtomicBoolean(false)
+
     private fun save() {
-        if (!loaded) return
-        val snapshot = JSONArray().apply { items.forEach { put(it.toJson()) } }.toString()
+        if (!loaded || !saveQueued.compareAndSet(false, true)) return
         io.execute {
+            // Liste okunmadan önce: sonraki değişiklik kendi yazımını kuyruğa ekler.
+            saveQueued.set(false)
             try {
+                val snapshot = JSONArray().apply { items.forEach { put(it.toJson()) } }.toString()
                 val tmp = File(file.path + ".tmp")
                 tmp.writeText(snapshot)
                 if (!tmp.renameTo(file)) {
