@@ -99,7 +99,7 @@ fn main() {
         let (url, ty) = samples[(i as usize) % samples.len()];
         let host = hostname_of(url);
         let third_party = host != src_host;
-        let r = Request::preparsed(url, host, src_host, ty, third_party, "get");
+        let r = Request::new_preparsed(url, host, src_host, ty, third_party, "get");
         sink += r.hostname.len();
     }
     let pre_ns = t.elapsed().as_nanos() as f64 / ITERS as f64;

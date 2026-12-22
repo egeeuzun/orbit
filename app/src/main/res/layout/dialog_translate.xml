@@ -36,7 +36,7 @@
                 android:layout_height="26dp"
                 android:layout_gravity="center"
                 app:srcCompat="@drawable/ic_translate"
-                app:tint="#2563EB" />
+                app:tint="?attr/colorPrimary" />
         </FrameLayout>
 
         <LinearLayout

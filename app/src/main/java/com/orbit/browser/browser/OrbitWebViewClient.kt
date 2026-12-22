@@ -213,12 +213,11 @@ class OrbitWebViewClient(
             return null
         }
 
-        // Hızlı yol: kuralların dörtte üçü tek bir ana bilgisayar adından
-        // ibaret ve bunlar sıralı bir dizide ikili aramayla yanıtlanıyor —
-        // JNI sınırı geçilmiyor, adres ayrıştırılmıyor, motorun global
-        // kilidi alınmıyor. Tablo motor hazır olmadan önce kurulduğu için
-        // soğuk açılışta da engelleme çalışır.
-        if (host != null && adblock.hosts.blocks(host)) {
+        // Motor hazır değilken (soğuk açılış, ilk derleme, zehirlenme) saf
+        // `||host^` kuralları önceden kurulan tablodan yanıtlanır. Motor
+        // hazırsa karar ondadır: tablo sayfaya ya da yola bağlı `@@`
+        // istisnalarını bilemez.
+        if (host != null && !adblock.engine.ready && adblock.hosts.blocks(host)) {
             return blockedFor(request, url, type)
         }
 

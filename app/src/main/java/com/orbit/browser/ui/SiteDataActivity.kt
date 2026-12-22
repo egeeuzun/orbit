@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebStorage
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -148,13 +147,13 @@ class SiteDataActivity : AppCompatActivity() {
         }
         options.add(getString(R.string.site_data_clear_all_for_site))
         actions.add { confirmClear(s) }
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setCustomTitle(dialogHeader(s))
             .setItems(options.toTypedArray()) { _, which -> actions[which]() }
             .show()
     }
 
-    /** Başlık + döküm; AlertDialog başlığı tek satıra kısaltıldığı için özel görünüm. */
+    /** Başlık + döküm; pencere başlığı tek satıra kısaltıldığı için özel görünüm. */
     private fun dialogHeader(s: Site): View {
         val d = resources.displayMetrics.density
         val box = android.widget.LinearLayout(this).apply {
@@ -181,7 +180,7 @@ class SiteDataActivity : AppCompatActivity() {
     }
 
     private fun confirmClear(s: Site) {
-        AlertDialog.Builder(this)
+        OrbitDialog(this, danger = true)
             .setTitle(getString(R.string.site_data_clear_title, s.site))
             .setMessage(R.string.site_data_clear_message_list)
             .setNegativeButton(R.string.cancel, null)

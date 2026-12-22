@@ -124,7 +124,7 @@ class PermissionPrompter(private val activity: ComponentActivity) {
         }
         var answered = false
         val names = kinds.joinToString("\n") { "•  " + activity.getString(labelOf(it)) }
-        dialog = AlertDialog.Builder(activity)
+        dialog = OrbitDialog(activity)
             .setTitle(activity.getString(R.string.perm_prompt_title, host))
             .setMessage(names)
             .setPositiveButton(R.string.perm_allow) { _, _ -> answered = true; result(true) }

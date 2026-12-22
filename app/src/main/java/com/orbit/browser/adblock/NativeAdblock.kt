@@ -74,4 +74,7 @@ internal object NativeAdblock {
      * tablosu (küçük sonlu). Ayrıntı: `rust/adblock-jni/src/hosts.rs`.
      */
     external fun nativeHostsToFile(paths: Array<String>, extra: String, outPath: String): Boolean
+
+    /** Motorun kabul etmediği satırların 1 tabanlı numaraları. */
+    external fun nativeInvalidLines(text: String): IntArray?
 }

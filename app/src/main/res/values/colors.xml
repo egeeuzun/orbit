@@ -63,4 +63,12 @@
     <color name="settings_card">@color/m3_surface_container_lowest_light</color>
     <color name="settings_nav_selected">@color/m3_primary_container_light</color>
     <color name="settings_nav_on_selected">@color/m3_on_primary_container_light</color>
+
+    <!-- Açılır pencereler -->
+    <color name="dialog_surface">@color/settings_card</color>
+    <color name="dialog_outline">@android:color/transparent</color>
+    <color name="dialog_field">@color/m3_surface_container_light</color>
+    <color name="dialog_box_off">#94A3B8</color>
+    <color name="orbit_danger">#DC2626</color>
+    <color name="orbit_on_danger">#FFFFFF</color>
 </resources>

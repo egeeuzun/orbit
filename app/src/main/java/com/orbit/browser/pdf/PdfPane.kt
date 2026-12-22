@@ -25,9 +25,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import com.google.android.material.color.MaterialColors
 import com.orbit.browser.R
+import com.orbit.browser.ui.OrbitDialog
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -275,7 +275,7 @@ class PdfPane(context: Context, val page: PdfPage, private val onDownload: () ->
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "1–$pageCount"
         }
-        AlertDialog.Builder(context)
+        OrbitDialog(context)
             .setTitle(R.string.pdf_go_to_page)
             .setView(FrameLayout(context).apply {
                 val m = (20 * resources.displayMetrics.density).toInt()

@@ -33,7 +33,7 @@ object BookmarkEditor {
             addView(nameInput)
             addView(urlInput)
         }
-        val dialog = AlertDialog.Builder(context)
+        val dialog = OrbitDialog(context)
             .setTitle(R.string.bookmark_edit_title)
             .setView(form)
             .setPositiveButton(R.string.save, null)

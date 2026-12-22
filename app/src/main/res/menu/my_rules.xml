@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/myRulesAdd"
+        android:icon="@drawable/ic_add"
+        android:title="@string/my_rules_add"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/myRulesApply"
+        android:icon="@drawable/ic_check"
+        android:title="@string/my_rules_apply"
+        app:showAsAction="always|withText" />
+    <item
+        android:id="@+id/myRulesImport"
+        android:title="@string/my_rules_import"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/myRulesExport"
+        android:title="@string/my_rules_export"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/myRulesHelp"
+        android:title="@string/my_rules_help"
+        app:showAsAction="never" />
+</menu>

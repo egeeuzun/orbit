@@ -19,6 +19,7 @@ class OrbitApp : Application() {
         // Oluşturucu bağının bırakılma anı buna bakar (Ayarlar açıkken uygulama
         // hâlâ ön planda); ilk etkinlik başlamadan kurulmalı.
         AppVisibility.install(this)
+        com.orbit.browser.ui.Accent.install(this)
         val prefs = Prefs(this)
 
         AppCompatDelegate.setDefaultNightMode(

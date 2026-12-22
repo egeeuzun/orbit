@@ -9,7 +9,6 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -200,7 +199,7 @@ class ListActivity : AppCompatActivity() {
         options.add(R.string.link_share)
         if (mode == MODE_BOOKMARKS) options.add(R.string.entry_edit)
         options.add(R.string.entry_delete)
-        AlertDialog.Builder(this)
+        OrbitDialog(this)
             .setTitle(com.orbit.browser.util.UrlUtils.titleOrHost(entry.title, entry.url))
             .setItems(options.map { getString(it) }.toTypedArray()) { _, which ->
                 when (options[which]) {
@@ -292,8 +291,8 @@ class ListActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == ID_CLEAR) {
-            AlertDialog.Builder(this)
-                .setMessage(R.string.pref_clear_now)
+            OrbitDialog(this, danger = true)
+                .setTitle(R.string.pref_clear_now)
                 .setPositiveButton(R.string.clear) { _, _ ->
                     com.orbit.browser.data.BrowsingData.clearHistory(this)
                     load()

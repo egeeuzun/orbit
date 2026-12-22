@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Kullanıcının seçebildiği vurgu renkleri ([com.orbit.browser.ui.Accent]).
+    Varsayılan mavi `orbit_primary`dir. Her ton, üstündeki yazıyla en az 4,5:1
+    karşıtlık verir. Gece değerleri `values-night/accents.xml` içinde.
+-->
+<resources>
+    <attr name="orbitAccent" format="color" />
+    <attr name="orbitAccentContainer" format="color" />
+    <attr name="orbitOnAccentContainer" format="color" />
+    <!-- Geniş dolgular: gündüz soluk vurgu, gece renksiz gri. -->
+    <attr name="orbitAccentTint" format="color" />
+    <attr name="orbitOnAccentTint" format="color" />
+
+    <color name="accent_red">#DC2626</color>
+    <color name="accent_red_container">#FEE2E2</color>
+    <color name="accent_red_on_container">#7F1D1D</color>
+    <color name="accent_red_tint">@color/accent_red_container</color>
+    <color name="accent_red_on_tint">@color/accent_red_on_container</color>
+    <color name="accent_rose">#E11D48</color>
+    <color name="accent_rose_container">#FFE4E6</color>
+    <color name="accent_rose_on_container">#881337</color>
+    <color name="accent_rose_tint">@color/accent_rose_container</color>
+    <color name="accent_rose_on_tint">@color/accent_rose_on_container</color>
+    <color name="accent_pink">#DB2777</color>
+    <color name="accent_pink_container">#FCE7F3</color>
+    <color name="accent_pink_on_container">#831843</color>
+    <color name="accent_pink_tint">@color/accent_pink_container</color>
+    <color name="accent_pink_on_tint">@color/accent_pink_on_container</color>
+    <color name="accent_fuchsia">#C026D3</color>
+    <color name="accent_fuchsia_container">#FAE8FF</color>
+    <color name="accent_fuchsia_on_container">#701A75</color>
+    <color name="accent_fuchsia_tint">@color/accent_fuchsia_container</color>
+    <color name="accent_fuchsia_on_tint">@color/accent_fuchsia_on_container</color>
+    <color name="accent_purple">#9333EA</color>
+    <color name="accent_purple_container">#F3E8FF</color>
+    <color name="accent_purple_on_container">#581C87</color>
+    <color name="accent_purple_tint">@color/accent_purple_container</color>
+    <color name="accent_purple_on_tint">@color/accent_purple_on_container</color>
+    <color name="accent_violet">#7C3AED</color>
+    <color name="accent_violet_container">#EDE9FE</color>
+    <color name="accent_violet_on_container">#4C1D95</color>
+    <color name="accent_violet_tint">@color/accent_violet_container</color>
+    <color name="accent_violet_on_tint">@color/accent_violet_on_container</color>
+    <color name="accent_indigo">#4F46E5</color>
+    <color name="accent_indigo_container">#E0E7FF</color>
+    <color name="accent_indigo_on_container">#312E81</color>
+    <color name="accent_indigo_tint">@color/accent_indigo_container</color>
+    <color name="accent_indigo_on_tint">@color/accent_indigo_on_container</color>
+    <color name="accent_sky">#0369A1</color>
+    <color name="accent_sky_container">#E0F2FE</color>
+    <color name="accent_sky_on_container">#0C4A6E</color>
+    <color name="accent_sky_tint">@color/accent_sky_container</color>
+    <color name="accent_sky_on_tint">@color/accent_sky_on_container</color>
+    <color name="accent_cyan">#0E7490</color>
+    <color name="accent_cyan_container">#CFFAFE</color>
+    <color name="accent_cyan_on_container">#164E63</color>
+    <color name="accent_cyan_tint">@color/accent_cyan_container</color>
+    <color name="accent_cyan_on_tint">@color/accent_cyan_on_container</color>
+    <color name="accent_teal">#0F766E</color>
+    <color name="accent_teal_container">#CCFBF1</color>
+    <color name="accent_teal_on_container">#134E4A</color>
+    <color name="accent_teal_tint">@color/accent_teal_container</color>
+    <color name="accent_teal_on_tint">@color/accent_teal_on_container</color>
+    <color name="accent_emerald">#047857</color>
+    <color name="accent_emerald_container">#D1FAE5</color>
+    <color name="accent_emerald_on_container">#064E3B</color>
+    <color name="accent_emerald_tint">@color/accent_emerald_container</color>
+    <color name="accent_emerald_on_tint">@color/accent_emerald_on_container</color>
+    <color name="accent_green">#15803D</color>
+    <color name="accent_green_container">#DCFCE7</color>
+    <color name="accent_green_on_container">#14532D</color>
+    <color name="accent_green_tint">@color/accent_green_container</color>
+    <color name="accent_green_on_tint">@color/accent_green_on_container</color>
+    <color name="accent_lime">#4D7C0F</color>
+    <color name="accent_lime_container">#ECFCCB</color>
+    <color name="accent_lime_on_container">#365314</color>
+    <color name="accent_lime_tint">@color/accent_lime_container</color>
+    <color name="accent_lime_on_tint">@color/accent_lime_on_container</color>
+    <color name="accent_yellow">#A16207</color>
+    <color name="accent_yellow_container">#FEF9C3</color>
+    <color name="accent_yellow_on_container">#713F12</color>
+    <color name="accent_yellow_tint">@color/accent_yellow_container</color>
+    <color name="accent_yellow_on_tint">@color/accent_yellow_on_container</color>
+    <color name="accent_amber">#B45309</color>
+    <color name="accent_amber_container">#FEF3C7</color>
+    <color name="accent_amber_on_container">#78350F</color>
+    <color name="accent_amber_tint">@color/accent_amber_container</color>
+    <color name="accent_amber_on_tint">@color/accent_amber_on_container</color>
+    <color name="accent_orange">#C2410C</color>
+    <color name="accent_orange_container">#FFEDD5</color>
+    <color name="accent_orange_on_container">#7C2D12</color>
+    <color name="accent_orange_tint">@color/accent_orange_container</color>
+    <color name="accent_orange_on_tint">@color/accent_orange_on_container</color>
+    <color name="accent_brown">#8B5E3C</color>
+    <color name="accent_brown_container">#F3E5DC</color>
+    <color name="accent_brown_on_container">#4E342E</color>
+    <color name="accent_brown_tint">@color/accent_brown_container</color>
+    <color name="accent_brown_on_tint">@color/accent_brown_on_container</color>
+    <color name="accent_slate">#475569</color>
+    <color name="accent_slate_container">#E2E8F0</color>
+    <color name="accent_slate_on_container">#0F172A</color>
+    <color name="accent_slate_tint">@color/accent_slate_container</color>
+    <color name="accent_slate_on_tint">@color/accent_slate_on_container</color>
+    <color name="accent_mono">#171717</color>
+    <color name="accent_mono_container">#E5E5E5</color>
+    <color name="accent_mono_on_container">#171717</color>
+    <color name="accent_mono_tint">@color/accent_mono_container</color>
+    <color name="accent_mono_on_tint">@color/accent_mono_on_container</color>
+
+    <style name="Accent" parent="" />
+    <style name="Accent.Red" parent="Accent">
+        <item name="orbitAccent">@color/accent_red</item>
+        <item name="orbitAccentContainer">@color/accent_red_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_red_on_container</item>
+        <item name="orbitAccentTint">@color/accent_red_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_red_on_tint</item>
+    </style>
+    <style name="Accent.Rose" parent="Accent">
+        <item name="orbitAccent">@color/accent_rose</item>
+        <item name="orbitAccentContainer">@color/accent_rose_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_rose_on_container</item>
+        <item name="orbitAccentTint">@color/accent_rose_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_rose_on_tint</item>
+    </style>
+    <style name="Accent.Pink" parent="Accent">
+        <item name="orbitAccent">@color/accent_pink</item>
+        <item name="orbitAccentContainer">@color/accent_pink_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_pink_on_container</item>
+        <item name="orbitAccentTint">@color/accent_pink_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_pink_on_tint</item>
+    </style>
+    <style name="Accent.Fuchsia" parent="Accent">
+        <item name="orbitAccent">@color/accent_fuchsia</item>
+        <item name="orbitAccentContainer">@color/accent_fuchsia_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_fuchsia_on_container</item>
+        <item name="orbitAccentTint">@color/accent_fuchsia_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_fuchsia_on_tint</item>
+    </style>
+    <style name="Accent.Purple" parent="Accent">
+        <item name="orbitAccent">@color/accent_purple</item>
+        <item name="orbitAccentContainer">@color/accent_purple_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_purple_on_container</item>
+        <item name="orbitAccentTint">@color/accent_purple_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_purple_on_tint</item>
+    </style>
+    <style name="Accent.Violet" parent="Accent">
+        <item name="orbitAccent">@color/accent_violet</item>
+        <item name="orbitAccentContainer">@color/accent_violet_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_violet_on_container</item>
+        <item name="orbitAccentTint">@color/accent_violet_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_violet_on_tint</item>
+    </style>
+    <style name="Accent.Indigo" parent="Accent">
+        <item name="orbitAccent">@color/accent_indigo</item>
+        <item name="orbitAccentContainer">@color/accent_indigo_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_indigo_on_container</item>
+        <item name="orbitAccentTint">@color/accent_indigo_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_indigo_on_tint</item>
+    </style>
+    <style name="Accent.Sky" parent="Accent">
+        <item name="orbitAccent">@color/accent_sky</item>
+        <item name="orbitAccentContainer">@color/accent_sky_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_sky_on_container</item>
+        <item name="orbitAccentTint">@color/accent_sky_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_sky_on_tint</item>
+    </style>
+    <style name="Accent.Cyan" parent="Accent">
+        <item name="orbitAccent">@color/accent_cyan</item>
+        <item name="orbitAccentContainer">@color/accent_cyan_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_cyan_on_container</item>
+        <item name="orbitAccentTint">@color/accent_cyan_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_cyan_on_tint</item>
+    </style>
+    <style name="Accent.Teal" parent="Accent">
+        <item name="orbitAccent">@color/accent_teal</item>
+        <item name="orbitAccentContainer">@color/accent_teal_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_teal_on_container</item>
+        <item name="orbitAccentTint">@color/accent_teal_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_teal_on_tint</item>
+    </style>
+    <style name="Accent.Emerald" parent="Accent">
+        <item name="orbitAccent">@color/accent_emerald</item>
+        <item name="orbitAccentContainer">@color/accent_emerald_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_emerald_on_container</item>
+        <item name="orbitAccentTint">@color/accent_emerald_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_emerald_on_tint</item>
+    </style>
+    <style name="Accent.Green" parent="Accent">
+        <item name="orbitAccent">@color/accent_green</item>
+        <item name="orbitAccentContainer">@color/accent_green_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_green_on_container</item>
+        <item name="orbitAccentTint">@color/accent_green_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_green_on_tint</item>
+    </style>
+    <style name="Accent.Lime" parent="Accent">
+        <item name="orbitAccent">@color/accent_lime</item>
+        <item name="orbitAccentContainer">@color/accent_lime_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_lime_on_container</item>
+        <item name="orbitAccentTint">@color/accent_lime_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_lime_on_tint</item>
+    </style>
+    <style name="Accent.Yellow" parent="Accent">
+        <item name="orbitAccent">@color/accent_yellow</item>
+        <item name="orbitAccentContainer">@color/accent_yellow_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_yellow_on_container</item>
+        <item name="orbitAccentTint">@color/accent_yellow_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_yellow_on_tint</item>
+    </style>
+    <style name="Accent.Amber" parent="Accent">
+        <item name="orbitAccent">@color/accent_amber</item>
+        <item name="orbitAccentContainer">@color/accent_amber_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_amber_on_container</item>
+        <item name="orbitAccentTint">@color/accent_amber_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_amber_on_tint</item>
+    </style>
+    <style name="Accent.Orange" parent="Accent">
+        <item name="orbitAccent">@color/accent_orange</item>
+        <item name="orbitAccentContainer">@color/accent_orange_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_orange_on_container</item>
+        <item name="orbitAccentTint">@color/accent_orange_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_orange_on_tint</item>
+    </style>
+    <style name="Accent.Brown" parent="Accent">
+        <item name="orbitAccent">@color/accent_brown</item>
+        <item name="orbitAccentContainer">@color/accent_brown_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_brown_on_container</item>
+        <item name="orbitAccentTint">@color/accent_brown_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_brown_on_tint</item>
+    </style>
+    <style name="Accent.Slate" parent="Accent">
+        <item name="orbitAccent">@color/accent_slate</item>
+        <item name="orbitAccentContainer">@color/accent_slate_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_slate_on_container</item>
+        <item name="orbitAccentTint">@color/accent_slate_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_slate_on_tint</item>
+    </style>
+    <style name="Accent.Mono" parent="Accent">
+        <item name="orbitAccent">@color/accent_mono</item>
+        <item name="orbitAccentContainer">@color/accent_mono_container</item>
+        <item name="orbitOnAccentContainer">@color/accent_mono_on_container</item>
+        <item name="orbitAccentTint">@color/accent_mono_tint</item>
+        <item name="orbitOnAccentTint">@color/accent_mono_on_tint</item>
+    </style>
+</resources>

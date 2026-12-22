@@ -511,4 +511,64 @@
     <string name="pdf_open_other">Open in another app</string>
     <string name="pdf_password">This PDF is password protected. You can open it in another app.</string>
     <string name="pdf_failed">This PDF can\'t be displayed. You can try another app.</string>
+
+    <!-- Kendi kurallarım -->
+    <plurals name="my_rules_count">
+        <item quantity="one">%1$d rule</item>
+        <item quantity="other">%1$d rules</item>
+    </plurals>
+    <string name="my_rules_off">Off</string>
+    <string name="my_rules_enable">Use my rules</string>
+    <string name="my_rules_enable_sum">When off, your rules are kept but not applied</string>
+    <string name="my_rules_hint">One rule per line. For example:\n\n||ads.example.com^\nexample.com##.banner\n\nTap + to add a rule without writing it.</string>
+    <string name="my_rules_apply">Apply</string>
+    <string name="my_rules_applying">Applying your rules…</string>
+    <string name="my_rules_applied">Rules applied. Reload open pages to see the change.</string>
+    <string name="my_rules_apply_failed">The rules were saved but couldn\'t be applied</string>
+    <string name="my_rules_empty">No rules yet</string>
+    <plurals name="my_rules_invalid">
+        <item quantity="one">%1$d line isn\'t valid and will be ignored. Tap to go to line %2$d.</item>
+        <item quantity="other">%1$d lines aren\'t valid and will be ignored. Tap to go to line %2$d.</item>
+    </plurals>
+    <string name="my_rules_add">Add rule</string>
+    <string name="my_rules_add_block">Block an address</string>
+    <string name="my_rules_add_hide">Hide something on a site</string>
+    <string name="my_rules_add_allow">Always allow an address</string>
+    <string name="my_rules_address">Address, e.g. ads.example.com</string>
+    <string name="my_rules_site">Site (empty: all sites)</string>
+    <string name="my_rules_selector">CSS selector, e.g. .banner or #ad</string>
+    <string name="my_rules_bad_address">Enter an address such as example.com</string>
+    <string name="my_rules_bad_selector">This isn\'t a valid CSS selector</string>
+    <string name="my_rules_exists">This rule is already in the list</string>
+    <string name="my_rules_import">Import from file</string>
+    <string name="my_rules_import_failed">Couldn\'t read this file</string>
+    <string name="my_rules_too_long">Too many rules. For large lists, use custom filter URLs.</string>
+    <string name="my_rules_export">Export to file</string>
+    <string name="my_rules_exported">Rules exported</string>
+    <string name="my_rules_export_failed">Couldn\'t export the rules</string>
+    <string name="my_rules_help">Rule examples</string>
+    <string name="my_rules_help_text">||ads.example.com^\nBlocks an address and its subdomains.\n\n||example.com^$third-party\nBlocks an address only when another site loads it.\n\n@@||cdn.example.com^\nNever blocks this address.\n\nexample.com##.banner\nHides elements with the class “banner” on example.com.\n\nexample.com#@#.banner\nStops hiding those elements on example.com.\n\n! note\nA comment; it does nothing.\n\nAt the Standard blocking level, requests a site makes to its own address are not blocked. Choose Strict for rules like that.</string>
+    <string name="my_rules_unsaved">Apply your changes?</string>
+    <string name="my_rules_discard">Discard</string>
+    <string name="pref_accent">Accent color</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_fuchsia">Fuchsia</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_sky">Sky</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_emerald">Emerald</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_lime">Lime</string>
+    <string name="accent_yellow">Yellow</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_brown">Brown</string>
+    <string name="accent_slate">Slate</string>
+    <string name="accent_mono">Black &amp; white</string>
 </resources>

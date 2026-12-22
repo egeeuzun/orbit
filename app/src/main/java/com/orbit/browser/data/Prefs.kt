@@ -193,6 +193,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CUSTOM_RULES, "")!!
         set(v) = sp.edit { putString(KEY_CUSTOM_RULES, v) }
 
+    /** Kapalıyken kurallar silinmez, yalnızca motora verilmez. */
+    var customRulesEnabled: Boolean
+        get() = sp.getBoolean(KEY_CUSTOM_RULES_ON, true)
+        set(v) = sp.edit { putBoolean(KEY_CUSTOM_RULES_ON, v) }
+
+    val activeCustomRules: String
+        get() = if (customRulesEnabled) customRules else ""
+
     var customFilterUrls: Set<String>
         get() = sp.getStringSet(KEY_CUSTOM_URLS, null) ?: emptySet()
         set(v) = sp.edit { putStringSet(KEY_CUSTOM_URLS, v) }
@@ -330,6 +338,11 @@ class Prefs(context: Context) {
     var theme: Int
         get() = sp.getInt(KEY_THEME, 0)
         set(v) = sp.edit { putInt(KEY_THEME, v) }
+
+    /** Vurgu renginin anahtarı ([com.orbit.browser.ui.Accent]). */
+    var accent: String
+        get() = sp.getString(KEY_ACCENT, null) ?: "blue"
+        set(v) = sp.edit { putString(KEY_ACCENT, v) }
 
     /** Sayfayı WebView'in karanlık moduyla zorla koyult. */
     var forceDarkWeb: Boolean
@@ -640,6 +653,7 @@ class Prefs(context: Context) {
         private const val KEY_HOME_BG = "home_background_stamp"
         private const val KEY_LISTS_MIGRATED_V3 = "lists_migrated_v3"
         private const val KEY_CUSTOM_RULES = "custom_rules"
+        private const val KEY_CUSTOM_RULES_ON = "custom_rules_on"
         private const val KEY_CUSTOM_URLS = "custom_urls"
         private const val KEY_LAST_UPDATE = "last_update"
         private const val KEY_LAST_ATTEMPT = "last_list_attempt"
@@ -653,6 +667,7 @@ class Prefs(context: Context) {
         private const val KEY_BLOCKED = "blocked_count"
         private const val KEY_ALLOWLIST = "allowlist"
         private const val KEY_THEME = "theme"
+        private const val KEY_ACCENT = "accent"
         private const val KEY_FORCE_DARK = "force_dark"
         private const val KEY_PAGE_ZOOM = "page_zoom"
         const val PAGE_ZOOM_DEFAULT = 100

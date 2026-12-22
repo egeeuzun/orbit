@@ -23,4 +23,10 @@
     <!-- Paletin koyu "primary container"ı renksizdir; seçili kategori mavi tonla ayrılır. -->
     <color name="settings_nav_selected">#1E3050</color>
     <color name="settings_nav_on_selected">#DBEAFE</color>
+
+    <color name="dialog_outline">#2E2E2E</color>
+    <color name="dialog_field">@color/m3_surface_container_high_dark</color>
+    <color name="dialog_box_off">#737373</color>
+    <color name="orbit_danger">#F87171</color>
+    <color name="orbit_on_danger">#000000</color>
 </resources>
