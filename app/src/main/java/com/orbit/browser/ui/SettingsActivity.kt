@@ -1,6 +1,7 @@
 package com.orbit.browser.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Parcelable
 import android.text.Editable
@@ -34,6 +35,8 @@ import com.orbit.browser.databinding.ActivitySettingsBinding
 import com.orbit.browser.databinding.RowHeaderBinding
 import com.orbit.browser.databinding.RowNoteBinding
 import com.orbit.browser.databinding.RowSettingBinding
+import com.orbit.browser.databinding.RowSettingsNavBinding
+import com.orbit.browser.databinding.RowSettingsNavHeaderBinding
 import com.orbit.browser.databinding.RowSwitchBinding
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,7 +46,8 @@ import java.util.Locale
  * Ayarlar. `androidx.preference` yerine düz görünümler kullanıldı: bir
  * tarayıcıya kütüphane ve açılış maliyeti eklemeye değmiyor.
  *
- * Ana sayfa kategori listesidir; kategori aynı activity içinde açılır. Satırlar
+ * Ana sayfa kategori listesidir; kategori aynı activity içinde açılır. Geniş
+ * tablette kategoriler solda sabit durur, seçilenin ayarları sağda açılır. Satırlar
  * veri olarak üretilip tek RecyclerView'da gösterilir: zayıf cihazda yalnızca
  * görünen satırlar şişirilir, değişiklikte yalnızca etkilenen satır yenilenir.
  */
@@ -61,6 +65,10 @@ class SettingsActivity : AppCompatActivity() {
     private var query = ""
     /** Kategoriden dönünce ana liste aynı yerde dursun. */
     private var mainScroll: Parcelable? = null
+
+    /** Tablet düzeni: sol bölmedeki kategori satırları. Telefonda boş. */
+    private val navItems = LinkedHashMap<Page, View>()
+    private val twoPane get() = binding.navList != null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = goUp()
@@ -89,20 +97,27 @@ class SettingsActivity : AppCompatActivity() {
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { if (page == null) finish() else goUp() }
+        binding.toolbar.setNavigationOnClickListener { if (twoPane || page == null) finish() else goUp() }
         onBackPressedDispatcher.addCallback(this, backCallback)
 
-        binding.searchBox.limitContentWidth()
+        if (!twoPane) binding.searchBox.limitContentWidth()
         layoutManager = LinearLayoutManager(this)
         binding.settingsList.layoutManager = layoutManager
         binding.settingsList.setHasFixedSize(true)
         binding.settingsList.itemAnimator = null
         binding.settingsList.adapter = adapter
-        binding.settingsList.limitContentWidth()
+        if (!twoPane) binding.settingsList.limitContentWidth()
 
         page = savedInstanceState?.getString(STATE_PAGE)?.let { name -> Page.values().firstOrNull { it.name == name } }
         @Suppress("DEPRECATION")
         mainScroll = savedInstanceState?.getParcelable(STATE_MAIN_SCROLL)
+
+        binding.navList?.let { nav ->
+            // Sağ bölme hiç boş kalmaz.
+            if (page == null) page = NAV_FEATURES.first()
+            buildNav(nav)
+        }
+        binding.searchClear?.setOnClickListener { binding.searchInput.setText("") }
 
         // Döndürme/yeniden yaratmada EditText metnini kendi geri yükler; izleyici yakalar.
         binding.searchInput.addTextChangedListener(object : TextWatcher {
@@ -112,7 +127,8 @@ class SettingsActivity : AppCompatActivity() {
                 val next = s?.toString()?.trim().orEmpty()
                 if (next == query) return
                 query = next
-                show()
+                if (next.isEmpty()) searchIndex = null
+                show(typing = true)
                 // Geri yükleme sırasında (henüz düzen yokken) kaydırma konumu ezilmesin.
                 if (binding.settingsList.isLaidOut) layoutManager.scrollToPosition(0)
             }
@@ -127,7 +143,47 @@ class SettingsActivity : AppCompatActivity() {
         outState.putParcelable(STATE_MAIN_SCROLL, mainScroll)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Dik/yatay geçişte tek ve iki bölmeli düzen değişiyorsa ekran yeniden
+        // kurulur; açık sayfa ve arama korunur. Sınırlar kaynak klasörünün adında.
+        val wide = newConfig.smallestScreenWidthDp >= 600 && newConfig.screenWidthDp >= 720
+        if (wide != twoPane) recreate()
+    }
+
     // ------------------------------------------------------------------ gezinme
+
+    private fun buildNav(nav: LinearLayout) {
+        fun section(title: Int, pages: List<Page>) {
+            RowSettingsNavHeaderBinding.inflate(layoutInflater, nav, true).root.setText(title)
+            for (p in pages) {
+                val item = RowSettingsNavBinding.inflate(layoutInflater, nav, true)
+                item.navIcon.setImageResource(p.icon)
+                item.navTitle.setText(p.title)
+                item.root.setOnClickListener { selectPage(p) }
+                navItems[p] = item.root
+            }
+        }
+        section(R.string.settings_nav_features, NAV_FEATURES)
+        section(R.string.settings_nav_browser, Page.values().filter { it !in NAV_FEATURES })
+    }
+
+    /** Sol bölmeden seçim; süren arama kapanır. */
+    private fun selectPage(target: Page) {
+        hideSearchKeyboard()
+        if (page == target && query.isEmpty()) return
+        page = target
+        // Metin boşalınca izleyici sayfayı kendisi gösterir.
+        if (binding.searchInput.length() > 0) binding.searchInput.setText("")
+        show()
+        layoutManager.scrollToPosition(0)
+    }
+
+    private fun hideSearchKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        binding.searchInput.clearFocus()
+    }
 
     private fun openPage(target: Page) {
         if (target == Page.ABOUT) {
@@ -136,16 +192,14 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
         mainScroll = layoutManager.onSaveInstanceState()
-        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
-        binding.searchInput.clearFocus()
+        hideSearchKeyboard()
         page = target
         show()
         layoutManager.scrollToPosition(0)
     }
 
     private fun goUp() {
-        if (page == null) {
+        if (twoPane || page == null) {
             binding.searchInput.setText("")
             return
         }
@@ -155,20 +209,35 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** Sayfa ya da arama değişti: liste baştan bağlanır. */
-    private fun show() {
+    private fun show(typing: Boolean = false) {
         val current = page
-        supportActionBar?.title = getString(current?.title ?: R.string.settings)
-        binding.searchBox.visibility = if (current == null) View.VISIBLE else View.GONE
-        backCallback.isEnabled = current != null || query.isNotEmpty()
-        adapter.replace(currentRows())
+        if (twoPane) {
+            val searching = query.isNotEmpty()
+            binding.pageTitle?.let {
+                it.visibility = if (searching) View.GONE else View.VISIBLE
+                if (current != null) it.setText(current.title)
+            }
+            binding.searchClear?.visibility = if (searching) View.VISIBLE else View.GONE
+            // Arama tüm kategorileri tarar: o sırada hiçbiri seçili görünmez.
+            for ((p, item) in navItems) item.isSelected = !searching && p == current
+            backCallback.isEnabled = searching
+        } else {
+            supportActionBar?.title = getString(current?.title ?: R.string.settings)
+            binding.searchBox.visibility = if (current == null) View.VISIBLE else View.GONE
+            backCallback.isEnabled = current != null || query.isNotEmpty()
+        }
+        // Yazarken sonuçların çoğu aynı kalır; yalnızca değişen satırlar bağlanır.
+        if (typing) adapter.update(currentRows()) else adapter.replace(currentRows())
     }
 
     /** Bir ayar değişti: yalnızca farklılaşan satırlar yenilenir. */
     private fun refresh() {
+        searchIndex = null
         adapter.update(currentRows())
     }
 
     private fun currentRows(): List<SettingsRow> {
+        if (twoPane && query.isNotEmpty()) return searchRows(query)
         page?.let { return pageRows(it) }
         return if (query.isEmpty()) categoryRows() else searchRows(query)
     }
@@ -316,28 +385,45 @@ class SettingsActivity : AppCompatActivity() {
         return SettingsRow.Action(p.title, getString(p.title), summary, p.icon).also { it.run = { openPage(p) } }
     }
 
-    /** Arama ayrı bir dizin tutmaz: kategori sayfalarının satırlarını süzer. */
+    /** Aranabilir satır; [text] eşleşme için önceden sadeleştirilmiş başlık ve açıklama. */
+    private class Indexed(val page: Page, val row: SettingsRow, val text: String)
+
+    /**
+     * Kategori sayfalarının satırları. İlk harfte kurulur, arama bitince ya da
+     * bir ayar değişince bırakılır: her tuşta tüm sayfaları yeniden üretmek
+     * 1 GB'lık cihazda tuş başına 50-70 ms tutuyordu.
+     */
+    private var searchIndex: List<Indexed>? = null
+
+    private fun buildSearchIndex(): List<Indexed> = Page.values().flatMap { p ->
+        pageRows(p).mapNotNull { row ->
+            when (row) {
+                is SettingsRow.Action -> Indexed(p, row, searchText(row.title, row.summary))
+                is SettingsRow.Toggle -> Indexed(p, row, searchText(row.title, row.summary))
+                else -> null
+            }
+        }
+    }
+
+    /** Ayraç satır sonu: arama alanı tek satır, eşleşme iki metne birden yayılamaz. */
+    private fun searchText(title: String, summary: String?) = fold(title + "\n" + summary.orEmpty())
+
     private fun searchRows(text: String): List<SettingsRow> {
         val needle = fold(text)
+        val index = searchIndex ?: buildSearchIndex().also { searchIndex = it }
         val out = ArrayList<SettingsRow>()
-        for (p in Page.values()) {
-            val hits = pageRows(p).filter { row ->
-                when (row) {
-                    is SettingsRow.Action -> matches(needle, row.title, row.summary)
-                    is SettingsRow.Toggle -> matches(needle, row.title, row.summary)
-                    else -> false
-                }
+        var page: Page? = null
+        for (item in index) {
+            if (!item.text.contains(needle)) continue
+            if (item.page != page) {
+                page = item.page
+                out.add(header(item.page.title))
             }
-            if (hits.isEmpty()) continue
-            out.add(header(p.title))
-            out.addAll(hits)
+            out.add(item.row)
         }
         if (out.isEmpty()) out.add(SettingsRow.Note(R.string.settings_search_empty, getString(R.string.settings_search_empty), false))
         return out
     }
-
-    private fun matches(needle: String, title: String, summary: String?) =
-        fold(title).contains(needle) || (summary != null && fold(summary).contains(needle))
 
     /**
      * Türkçe noktalı/noktasız i: "İndirme", "indirme" ve "INDIRME" aynı sayılsın.
@@ -923,6 +1009,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_PAGE = "page"
+        val NAV_FEATURES = listOf(Page.BLOCKING, Page.PRIVACY, Page.PERFORMANCE)
         const val STATE_MAIN_SCROLL = "mainScroll"
     }
 }

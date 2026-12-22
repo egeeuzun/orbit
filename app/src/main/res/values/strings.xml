@@ -48,6 +48,8 @@
     <string name="shortcut_failed">Could not add shortcut</string>
     <string name="settings">Settings</string>
     <string name="settings_search_hint">Search settings</string>
+    <string name="settings_nav_features">Features</string>
+    <string name="settings_nav_browser">Browser</string>
     <string name="settings_search_empty">No matching settings</string>
     <string name="forward">Forward</string>
     <string name="back">Back</string>

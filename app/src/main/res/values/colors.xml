@@ -61,4 +61,6 @@
     <!-- Ayarlar: zemin ile satır grupları arasında gölge yerine ton farkı. -->
     <color name="settings_page">@color/m3_surface_container_light</color>
     <color name="settings_card">@color/m3_surface_container_lowest_light</color>
+    <color name="settings_nav_selected">@color/m3_primary_container_light</color>
+    <color name="settings_nav_on_selected">@color/m3_on_primary_container_light</color>
 </resources>
