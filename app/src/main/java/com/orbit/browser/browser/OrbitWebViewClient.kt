@@ -37,6 +37,13 @@ class OrbitWebViewClient(
         fun onBlockedCountChanged(tab: Tab)
         fun onExternalIntent(tab: Tab, uri: Uri): Boolean
 
+        /**
+         * Kullanıcı [from] sayfasında, bir uygulamanın açabileceği bir web
+         * bağlantısına dokunmuş olabilir. `true` gezinmeyi durdurur; sitede
+         * kalmak seçilirse [proceed] bağlantıyı yükler.
+         */
+        fun onWebLink(tab: Tab, uri: Uri, from: String, proceed: () -> Unit): Boolean = false
+
         /** Sunucu kullanıcı adı/parola istiyor (HTTP 401); varsayılan: iptal. */
         fun onHttpAuthRequest(tab: Tab, handler: android.webkit.HttpAuthHandler, host: String) =
             handler.cancel()
@@ -315,9 +322,42 @@ class OrbitWebViewClient(
             ) return true
             return callbacks.onExternalIntent(tab, uri)
         }
+        if (offerApp(view, request)) return true
         if (prefs.doNotTrack && withPrivacyHeaders(view, request)) return true
         if (request.isForMainFrame) mainFrame.onRequest(uri.toString())
         return false
+    }
+
+    /** Kullanıcının başlattığı son gezinmenin anı; 0 = gezinme betikten ya da adres çubuğundan. */
+    private var gestureNavAt = 0L
+
+    /**
+     * Dokunulan (ya da onun yönlendirmesiyle varılan: `t.co`, kısa adresler)
+     * bağlantı için uygulama önerilir. Aynı sitede gezinirken ve kullanıcının
+     * az önce ayrıldığı siteye dönüşte (başka sitede oturum açma) sorulmaz.
+     */
+    private fun offerApp(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame) return false
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (android.os.Build.VERSION.SDK_INT < 24 || !request.isRedirect) {
+            gestureNavAt = if (request.hasGesture()) now else 0L
+        }
+        if (gestureNavAt == 0L || now - gestureNavAt > GESTURE_REDIRECT_MS) return false
+        val from = (view as? OrbitWebView)?.committedUrl ?: return false
+        val uri = request.url
+        if (!UrlUtils.isHttp(from) || AppLinks.sameSite(from, uri) || cameFrom(view, uri)) return false
+        return callbacks.onWebLink(tab, uri, from) {
+            gestureNavAt = 0L
+            val headers = HashMap(if (prefs.doNotTrack) WebViewFactory.privacyHeaders(prefs) else emptyMap())
+            referrer(android.net.Uri.parse(from), uri)?.let { headers["Referer"] = it }
+            view.loadUrl(uri.toString(), headers)
+        }
+    }
+
+    private fun cameFrom(view: WebView, uri: Uri): Boolean {
+        val list = view.copyBackForwardList()
+        val last = list.currentIndex - 1
+        return (last downTo maxOf(0, last - RECENT_PAGES + 1)).any { AppLinks.sameSite(list.getItemAtIndex(it)?.url, uri) }
     }
 
     /** Android 7'den eskilerde WebView yalnızca bu biçimi çağırır; adres izlemek için. */
@@ -513,6 +553,10 @@ class OrbitWebViewClient(
     }
 
     private companion object {
+        /** Dokunuştan sonra bu süre içindeki yönlendirmeler de kullanıcının sayılır. */
+        private const val GESTURE_REDIRECT_MS = 10_000L
+        private const val RECENT_PAGES = 5
+
         const val BLANK = "about:blank"
         const val TAG = "OrbitBlock"
         const val COSMETIC_CSS_PATH = "/orbit_inject_blocker.css"

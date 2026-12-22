@@ -89,6 +89,11 @@ class Prefs(context: Context) {
         get() = sp.getLong(KEY_HOME_BG, 0L)
         set(v) = sp.edit { putLong(KEY_HOME_BG, v) }
 
+    /** Uygulamaların açabildiği bağlantılar: sor / hep sitede kal / hep uygulamada aç. */
+    var appLinkMode: String
+        get() = sp.getString(KEY_APP_LINKS, APP_LINKS_ASK)!!
+        set(v) = sp.edit { putString(KEY_APP_LINKS, v) }
+
     // -------------------------------------------------------------------- gizlilik
 
     var javaScriptEnabled: Boolean
@@ -587,6 +592,11 @@ class Prefs(context: Context) {
         SEARCH_ENGINES.entries.firstOrNull { it.value == searchEngine }?.key ?: "Google"
 
     companion object {
+        private const val KEY_APP_LINKS = "app_links"
+        const val APP_LINKS_ASK = "ask"
+        const val APP_LINKS_NEVER = "never"
+        const val APP_LINKS_ALWAYS = "always"
+
         const val DEFAULT_SEARCH = "https://www.google.com/search?q=%s"
 
         /** Yerel başlangıç ekranını temsil eden sözde adres. */
