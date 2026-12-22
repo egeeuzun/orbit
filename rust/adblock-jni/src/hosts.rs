@@ -12,8 +12,10 @@
 //! gelmesi tam motorun onda biri kadar bile sürmüyor; bu yüzden soğuk
 //! açılışta engelleme, tam motor kurulmayı beklerken de çalışır.
 //!
-//! Kotlin tarafı bu diziyi olduğu gibi `LongArray` olarak tutar ve ikili
-//! arama yapar — istek başına JNI sınırı geçilmez.
+//! Kotlin tarafı bu diziyi olduğu gibi `LongArray` olarak tutar ve **işaretsiz**
+//! sırayla ikili arama yapar — istek başına JNI sınırı geçilmez.
+
+use std::collections::HashSet;
 
 /// FNV-1a 64. Kotlin tarafındaki `HostBlocklist.hash` ile birebir aynı
 /// olmalı; küçük harfe çevrilmiş ASCII ana bilgisayar adı üzerinde çalışır.
@@ -22,7 +24,7 @@ pub fn hash(host: &str) -> u64 {
     for b in host.as_bytes() {
         let b = if b.is_ascii_uppercase() { b + 32 } else { *b };
         h ^= b as u64;
-        h = h.wrapping_mul(0x1000_0000_01b3);
+        h = h.wrapping_mul(0x0100_0000_01b3);
     }
     h
 }
@@ -100,9 +102,11 @@ fn exception_mentions(line: &str, out: &mut Vec<String>) {
 /// Filtre metninden hızlı yol tablosunu üretir.
 ///
 /// Dönen dizi sıralı ve tekilleştirilmiş 64 bitlik özetlerden oluşur.
-/// İstisna kurallarında adı geçen her ana bilgisayar — ve o adın altındaki
-/// her alt alan adı — dışarıda bırakılır; böylece hızlı yol bir `@@`
-/// kuralını asla ezmez.
+/// İstisna kurallarında adı geçen her ana bilgisayar, onun alt alan adları ve
+/// üst alan adları dışarıda bırakılır (`||x.com^` tabloda kalsaydı
+/// `@@||cdn.x.com^` istisnasını ezerdi). Ana bilgisayar anmayan istisnaları
+/// (`@@/oynatici.js`, `@@*$media`) tablo göremez; bu yüzden Kotlin tarafı ona
+/// yalnızca tam motor hazır değilken bakar.
 pub fn build(rules: &str) -> Vec<u64> {
     let mut blocked: Vec<&str> = Vec::new();
     let mut excepted: Vec<String> = Vec::new();
@@ -138,10 +142,17 @@ pub fn build(rules: &str) -> Vec<u64> {
 
     excepted.sort();
     excepted.dedup();
+    let excepted_parents: HashSet<&str> = excepted
+        .iter()
+        .flat_map(|h| h.match_indices('.').map(|(i, _)| &h[i + 1..]))
+        .collect();
 
     let is_excepted = |host: &str| -> bool {
         // Adın kendisi ya da üst alan adlarından biri anılmışsa dışla.
         let lower = host.to_ascii_lowercase();
+        if excepted_parents.contains(lower.as_str()) {
+            return true;
+        }
         let mut rest: &str = &lower;
         loop {
             if excepted.binary_search(&rest.to_string()).is_ok() {
@@ -191,4 +202,28 @@ pub fn to_bytes(table: &[u64]) -> Vec<u8> {
         out.extend_from_slice(&v.to_le_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Kotlin tarafı aynı çarpanı kullanır; değerler yayımlanmış FNV-1a 64
+    /// vektörleridir.
+    #[test]
+    fn hash_is_standard_fnv1a() {
+        assert_eq!(hash(""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(hash("a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(hash("foobar"), 0x8594_4171_f739_67e8);
+        assert_eq!(hash("FooBar"), hash("foobar"));
+    }
+
+    #[test]
+    fn excepted_hosts_and_their_relatives_stay_out() {
+        let t = build("||ads.test^\n||x.test^\n||sub.y.test^\n||z.test^\n@@||cdn.x.test^\n@@||y.test^$script\n||z.test^$badfilter\n");
+        assert!(contains(&t, "ads.test") && contains(&t, "a.b.ads.test"));
+        for host in ["x.test", "cdn.x.test", "sub.y.test", "z.test"] {
+            assert!(!contains(&t, host), "{host}");
+        }
+    }
 }

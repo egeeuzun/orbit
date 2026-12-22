@@ -214,8 +214,8 @@ launch while the filter engine is built, then settles.
   instead of being copied into the heap, so the kernel can drop its pages under pressure and
   only the part matching touches stays resident (about 5 of 12 MB while browsing). Filter
   lists are read by the native side, never by the Java heap.
-- **Host fast path (`hosts.bin`).** A sorted host table answers most block decisions without
-  crossing into the engine, and it is ready long before the full engine is.
+- **Host table (`hosts.bin`).** A sorted table of plain `||host^` rules loads in milliseconds and
+  blocks requests while the full engine is still loading or being built.
 - **Off the main thread.** SQLite, WebView warm-up, favicon writes and search suggestions all
   run in the background.
 - **Renderer crash recovery.** If the system kills the WebView renderer, the tab is kept and

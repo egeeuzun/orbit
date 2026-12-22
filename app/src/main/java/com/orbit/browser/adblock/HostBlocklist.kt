@@ -12,11 +12,12 @@ package com.orbit.browser.adblock
  * Tablo Rust tarafında üretilir (`hosts.rs`) ve `hostcheck` örneğiyle tam
  * motora karşı doğrulanır: 343.196 istek üzerinde sıfır uyuşmazlık. `@@`
  * istisnalarında ve `$badfilter` karşı-kurallarında adı geçen ana
- * bilgisayarlar tabloya hiç alınmadığı için hızlı yol bir istisnayı ezemez.
+ * bilgisayarlar tabloya hiç alınmaz.
  *
- * İkinci işlevi: tablo diskten milisaniyeler içinde okunur, tam motor ise
- * bu cihaz sınıfında ~900 ms sürer. Bu yüzden motor kurulurken de engelleme
- * çalışır.
+ * İşlevi: tablo diskten milisaniyeler içinde okunur, tam motor ise bu cihaz
+ * sınıfında ~900 ms (listelerden derlenirken çok daha uzun) sürer; o arada
+ * engelleme tabloyla çalışır. Motor hazırken kullanılmaz: tablo sayfayı ve
+ * adresin yolunu bilmediği için `@@*$domain=site.com` gibi istisnaları ezerdi.
  */
 class HostBlocklist private constructor(private val table: LongArray) {
 
@@ -42,14 +43,16 @@ class HostBlocklist private constructor(private val table: LongArray) {
     }
 
     private fun find(h: Long): Boolean {
+        // Rust tabloyu işaretsiz (u64) sıralar; `Long` karşılaştırması işaretlidir.
+        val key = h xor Long.MIN_VALUE
         var lo = 0
         var hi = table.size - 1
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            val v = table[mid]
+            val v = table[mid] xor Long.MIN_VALUE
             when {
-                v < h -> lo = mid + 1
-                v > h -> hi = mid - 1
+                v < key -> lo = mid + 1
+                v > key -> hi = mid - 1
                 else -> return true
             }
         }

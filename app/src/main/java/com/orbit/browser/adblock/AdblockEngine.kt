@@ -89,6 +89,9 @@ class AdblockEngine private constructor(@Volatile private var handle: Long) {
 
     fun isValid(): Boolean = lock.read { handle != 0L }
 
+    /** İstek başına bakılır, bu yüzden kilitsiz: motor şu an karar verebiliyor mu. */
+    val ready: Boolean get() = handle != 0L && !poisoned
+
     /**
      * @return [NativeAdblock] bit maskesi; motor yoksa 0.
      */

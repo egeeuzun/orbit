@@ -850,8 +850,9 @@ class AdblockService private constructor(context: Context) {
          *     geri gelirler.
          * v7: adblock 0.14.0 — veri biçimi 10 → 11 (alan adları özet yerine
          *     metin olarak saklanır, `$popup` kuralları artık derlenir).
+         * v8: hızlı yol tablosunun özeti düzeltildi (hosts.rs `hash`).
          */
-        private const val ENGINE_FORMAT = "v7"
+        private const val ENGINE_FORMAT = "v8"
 
         private const val BUNDLED_LIST = "default_filters.txt"
         private const val UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
