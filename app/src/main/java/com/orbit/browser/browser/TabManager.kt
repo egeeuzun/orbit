@@ -53,6 +53,7 @@ class TabManager(
         val desktop: Boolean,
         val startedAtHome: Boolean,
         val index: Int,
+        val pdf: com.orbit.browser.pdf.PdfPage?,
         var state: Bundle?
     )
 
@@ -70,16 +71,16 @@ class TabManager(
         }
 
     private fun rememberClosed(tab: Tab, index: Int) {
-        val url = tab.displayUrl()
-        if (tab.incognito || tab.isHome || url.isEmpty() || url == BLANK) return
+        val url = if (tab.isHome) Prefs.HOME_URL else tab.displayUrl()
+        if (tab.incognito || tab.showsHome || url.isEmpty() || url == BLANK) return
         canReopenClosed
         val web = tab.webView
-        val state = if (web == null) tab.savedState else try {
+        val state = if (tab.isHome) null else if (web == null) tab.savedState else try {
             Bundle().takeIf { web.saveState(it) != null }
         } catch (_: Throwable) {
             null
         }
-        closedTabs.add(ClosedTab(url, tab.title, tab.desktopMode, tab.startedAtHome, index, state))
+        closedTabs.add(ClosedTab(url, tab.title, tab.desktopMode, tab.startedAtHome, index, tab.pdf, state))
         if (closedTabs.size > MAX_CLOSED_TABS) closedTabs.removeAt(0)
         // Durum paketi yüzlerce KB olabilir: yalnızca en yenilerde tutulur.
         closedTabs.getOrNull(closedTabs.size - 1 - MAX_CLOSED_STATES)?.state = null
@@ -94,6 +95,8 @@ class TabManager(
         tab.title = closed.title
         tab.desktopMode = closed.desktop
         tab.startedAtHome = closed.startedAtHome
+        tab.isHome = closed.url == Prefs.HOME_URL
+        tab.pdf = closed.pdf
         tab.savedState = closed.state
         _tabs.add(closed.index.coerceIn(0, _tabs.size), tab)
         select(tab)
@@ -127,6 +130,18 @@ class TabManager(
         tab.parent = parent
         _tabs.add(indexAfter(parent), tab)
         if (select) select(tab)
+        return tab
+    }
+
+    /**
+     * Yalnızca [pdf]'i gösteren sekme. Altında boş başlangıç ekranı durur,
+     * WebView kurulmaz.
+     */
+    fun newPdfTab(pdf: com.orbit.browser.pdf.PdfPage, incognito: Boolean, parent: Tab?): Tab {
+        val tab = newTab(Prefs.HOME_URL, incognito, select = false, parent = parent)
+        tab.startedAtHome = false
+        tab.pdf = pdf
+        select(tab)
         return tab
     }
 
@@ -290,6 +305,7 @@ class TabManager(
         tab.progress = 100
         tab.sslError = null
         tab.isHome = true
+        tab.pdf = null
         tab.fromHome = false
         tab.blockedOnPage = 0
         tab.requests.clear()
@@ -616,6 +632,7 @@ class TabManager(
     fun loadInCurrent(url: String) {
         val tab = current ?: newTab(url)
         tab.fromExternal = false
+        tab.pdf = null
         tab.fromHome = tab.isHome && url != Prefs.HOME_URL
         tab.isHome = url == Prefs.HOME_URL
         val target = if (tab.isHome) BLANK else url
@@ -742,6 +759,7 @@ class TabManager(
                 obj.put("title", tab.title.take(MAX_SESSION_TITLE_CHARS))
                 if (tab.incognito) obj.put("incognito", true)
                 if (tab.desktopMode) obj.put("desktop", true)
+                tab.pdf?.let { obj.put("pdf", it.toJson()) }
                 array.put(obj)
             }
             if (array.length() == 0) return null
@@ -783,6 +801,8 @@ class TabManager(
                 val tab = newTab(url, incognito = obj.optBoolean("incognito", false), select = false)
                 tab.title = obj.optString("title", "")
                 tab.desktopMode = obj.optBoolean("desktop", false)
+                tab.pdf = obj.optJSONObject("pdf")?.let { com.orbit.browser.pdf.PdfPage.fromJson(it) }
+                if (tab.pdf?.ownsTab == true) tab.startedAtHome = false
                 if (i == selectedIndex) selectedTab = tab
             }
 

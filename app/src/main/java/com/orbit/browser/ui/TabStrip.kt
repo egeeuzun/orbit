@@ -115,7 +115,7 @@ class TabStrip(
      * dosyayı arka planda yazdığı için önbellekten okumak bir tur gecikirdi.
      */
     fun onIcon(tab: Tab, icon: Bitmap) {
-        if (tab.incognito || tab.isHome) return
+        if (tab.incognito || tab.showsHome) return
         val index = items.indexOf(tab)
         if (index < 0) return
         val holder = list.findViewHolderForAdapterPosition(index) as? Holder ?: return
@@ -131,7 +131,7 @@ class TabStrip(
     }
 
     private fun keyOf(tab: Tab): String =
-        "${tab.incognito}|${tab.isHome}|${tab.title}|${tab.displayUrl()}"
+        "${tab.incognito}|${tab.showsHome}|${tab.shownTitle}|${tab.shownUrl}"
 
     private fun relayout() {
         val before = itemWidth
@@ -204,10 +204,10 @@ class TabStrip(
             }
 
             val active = tab === current
-            val title = if (tab.isHome) {
+            val title = if (tab.showsHome) {
                 context.getString(R.string.new_tab)
             } else {
-                UrlUtils.titleOrHost(tab.title, tab.displayUrl())
+                UrlUtils.titleOrHost(tab.shownTitle, tab.shownUrl)
             }
             b.stripTitle.text = title
             b.stripTitle.setTextColor(if (active) colorActive else colorInactive)
@@ -227,12 +227,12 @@ class TabStrip(
 
         private fun bindIcon(holder: Holder, tab: Tab) {
             val icon = holder.binding.stripIcon
-            val host = UrlUtils.host(tab.displayUrl())
+            val host = UrlUtils.host(tab.shownUrl)
             holder.iconHost = host
             when {
                 tab.incognito -> icon.setPlaceholder(R.drawable.ic_incognito)
-                tab.isHome || host.isEmpty() -> icon.setPlaceholder(
-                    if (tab.isHome) R.drawable.ic_home else R.drawable.ic_globe
+                tab.showsHome || host.isEmpty() -> icon.setPlaceholder(
+                    if (tab.showsHome) R.drawable.ic_home else R.drawable.ic_globe
                 )
                 else -> {
                     val cached = FaviconStore.cached(host)

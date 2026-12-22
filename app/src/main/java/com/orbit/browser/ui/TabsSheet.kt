@@ -222,12 +222,12 @@ class TabsSheet(
             bindIcon(holder, tab)
             // Başlangıç sekmesinin iç adresi (orbit://home) kullanıcıya gösterilmez.
             val ctx = holder.itemView.context
-            holder.binding.tabTitle.text = prefix + if (tab.isHome) {
+            holder.binding.tabTitle.text = prefix + if (tab.showsHome) {
                 ctx.getString(R.string.new_tab)
             } else {
-                UrlUtils.titleOrHost(tab.title, tab.displayUrl())
+                UrlUtils.titleOrHost(tab.shownTitle, tab.shownUrl)
             }
-            holder.binding.tabUrl.text = if (tab.isHome) "" else UrlUtils.forDisplay(tab.displayUrl())
+            holder.binding.tabUrl.text = if (tab.showsHome) "" else UrlUtils.forDisplay(tab.shownUrl)
 
             val isActive = tab === current
             holder.binding.tabContainer.setBackgroundResource(
@@ -248,7 +248,7 @@ class TabsSheet(
         private fun bindIcon(holder: Holder, tab: Tab) {
             val icon = holder.binding.tabIcon
             val ctx = icon.context
-            val host = UrlUtils.host(tab.displayUrl())
+            val host = UrlUtils.host(tab.shownUrl)
             holder.iconHost = host
             fun placeholder(res: Int) {
                 ImageViewCompat.setImageTintList(
@@ -264,7 +264,7 @@ class TabsSheet(
             }
             when {
                 tab.incognito -> placeholder(R.drawable.ic_incognito)
-                tab.isHome -> placeholder(R.drawable.ic_home)
+                tab.showsHome -> placeholder(R.drawable.ic_home)
                 host.isEmpty() -> placeholder(R.drawable.ic_globe)
                 else -> {
                     val live = tab.webView?.favicon ?: FaviconStore.cached(host)

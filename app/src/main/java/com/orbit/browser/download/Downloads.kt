@@ -6,7 +6,8 @@ import android.content.Intent
 import android.widget.Toast
 import com.orbit.browser.R
 import com.orbit.browser.data.Prefs
-import com.orbit.browser.pdf.PdfActivity
+import com.orbit.browser.pdf.PdfPage
+import com.orbit.browser.ui.MainActivity
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -117,16 +118,21 @@ object Downloads {
         }
     }
 
-    /** PDF'ler (ayar açıksa) Orbit'te, diğer dosyalar uygun uygulamada açılır. */
+    /** PDF'ler (ayar açıksa) Orbit'te bir sekmede, diğer dosyalar uygun uygulamada açılır. */
     fun viewIntent(context: Context, item: DownloadItem): Intent? {
         val intent = target(context).viewIntent(item) ?: return null
-        val uri = intent.data
-        return if (uri != null && isPdf(item) && Prefs(context).openPdf) PdfActivity.intent(context, uri, item.fileName)
-        else intent
+        return if (isPdf(item) && Prefs(context).openPdf) MainActivity.pdfIntent(context, item.id) else intent
+    }
+
+    /** İndirilen PDF'in sekmede gösterilecek hâli; PDF değilse ya da dosyası yoksa null. */
+    fun pdfPage(context: Context, item: DownloadItem, ownsTab: Boolean): PdfPage? {
+        if (item.state != DownloadItem.State.DONE || !isPdf(item)) return null
+        val uri = target(context).viewIntent(item)?.data ?: return null
+        return PdfPage(uri, item.fileName, PdfPage.webUrl(item.url), ownsTab)
     }
 
     fun isPdf(item: DownloadItem): Boolean =
-        item.mimeType.equals(PdfActivity.MIME, ignoreCase = true) || item.fileName.endsWith(".pdf", ignoreCase = true)
+        item.mimeType.equals(PdfPage.MIME, ignoreCase = true) || item.fileName.endsWith(".pdf", ignoreCase = true)
 
     val activeCount: Int get() = tasks.size
 
