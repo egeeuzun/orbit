@@ -127,7 +127,8 @@ class SettingsActivity : AppCompatActivity() {
                 val next = s?.toString()?.trim().orEmpty()
                 if (next == query) return
                 query = next
-                show()
+                if (next.isEmpty()) searchIndex = null
+                show(typing = true)
                 // Geri yükleme sırasında (henüz düzen yokken) kaydırma konumu ezilmesin.
                 if (binding.settingsList.isLaidOut) layoutManager.scrollToPosition(0)
             }
@@ -208,7 +209,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** Sayfa ya da arama değişti: liste baştan bağlanır. */
-    private fun show() {
+    private fun show(typing: Boolean = false) {
         val current = page
         if (twoPane) {
             val searching = query.isNotEmpty()
@@ -225,11 +226,13 @@ class SettingsActivity : AppCompatActivity() {
             binding.searchBox.visibility = if (current == null) View.VISIBLE else View.GONE
             backCallback.isEnabled = current != null || query.isNotEmpty()
         }
-        adapter.replace(currentRows())
+        // Yazarken sonuçların çoğu aynı kalır; yalnızca değişen satırlar bağlanır.
+        if (typing) adapter.update(currentRows()) else adapter.replace(currentRows())
     }
 
     /** Bir ayar değişti: yalnızca farklılaşan satırlar yenilenir. */
     private fun refresh() {
+        searchIndex = null
         adapter.update(currentRows())
     }
 
@@ -382,28 +385,45 @@ class SettingsActivity : AppCompatActivity() {
         return SettingsRow.Action(p.title, getString(p.title), summary, p.icon).also { it.run = { openPage(p) } }
     }
 
-    /** Arama ayrı bir dizin tutmaz: kategori sayfalarının satırlarını süzer. */
+    /** Aranabilir satır; [text] eşleşme için önceden sadeleştirilmiş başlık ve açıklama. */
+    private class Indexed(val page: Page, val row: SettingsRow, val text: String)
+
+    /**
+     * Kategori sayfalarının satırları. İlk harfte kurulur, arama bitince ya da
+     * bir ayar değişince bırakılır: her tuşta tüm sayfaları yeniden üretmek
+     * 1 GB'lık cihazda tuş başına 50-70 ms tutuyordu.
+     */
+    private var searchIndex: List<Indexed>? = null
+
+    private fun buildSearchIndex(): List<Indexed> = Page.values().flatMap { p ->
+        pageRows(p).mapNotNull { row ->
+            when (row) {
+                is SettingsRow.Action -> Indexed(p, row, searchText(row.title, row.summary))
+                is SettingsRow.Toggle -> Indexed(p, row, searchText(row.title, row.summary))
+                else -> null
+            }
+        }
+    }
+
+    /** Ayraç satır sonu: arama alanı tek satır, eşleşme iki metne birden yayılamaz. */
+    private fun searchText(title: String, summary: String?) = fold(title + "\n" + summary.orEmpty())
+
     private fun searchRows(text: String): List<SettingsRow> {
         val needle = fold(text)
+        val index = searchIndex ?: buildSearchIndex().also { searchIndex = it }
         val out = ArrayList<SettingsRow>()
-        for (p in Page.values()) {
-            val hits = pageRows(p).filter { row ->
-                when (row) {
-                    is SettingsRow.Action -> matches(needle, row.title, row.summary)
-                    is SettingsRow.Toggle -> matches(needle, row.title, row.summary)
-                    else -> false
-                }
+        var page: Page? = null
+        for (item in index) {
+            if (!item.text.contains(needle)) continue
+            if (item.page != page) {
+                page = item.page
+                out.add(header(item.page.title))
             }
-            if (hits.isEmpty()) continue
-            out.add(header(p.title))
-            out.addAll(hits)
+            out.add(item.row)
         }
         if (out.isEmpty()) out.add(SettingsRow.Note(R.string.settings_search_empty, getString(R.string.settings_search_empty), false))
         return out
     }
-
-    private fun matches(needle: String, title: String, summary: String?) =
-        fold(title).contains(needle) || (summary != null && fold(summary).contains(needle))
 
     /**
      * Türkçe noktalı/noktasız i: "İndirme", "indirme" ve "INDIRME" aynı sayılsın.
