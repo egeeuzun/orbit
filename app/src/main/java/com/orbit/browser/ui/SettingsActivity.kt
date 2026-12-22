@@ -174,7 +174,11 @@ class SettingsActivity : AppCompatActivity() {
         switch(
             getString(R.string.pref_adblock), getString(R.string.pref_adblock_sum),
             prefs.adBlockEnabled
-        ) { prefs.adBlockEnabled = it }
+        ) {
+            prefs.adBlockEnabled = it
+            // Kapalıyken açılan uygulamada motor hiç yüklenmemiştir.
+            if (it) adblock.start()
+        }
         action(getString(R.string.pref_block_level), blockLevelSummary()) { chooseBlockLevel() }
         switch(
             getString(R.string.pref_cosmetic), getString(R.string.pref_cosmetic_sum),

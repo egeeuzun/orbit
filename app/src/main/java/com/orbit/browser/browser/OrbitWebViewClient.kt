@@ -444,10 +444,14 @@ class OrbitWebViewClient(
         tab.sslError = null
         // Tek sayfalık uygulamalarda adres yalnızca burada değişir.
         if (url != tab.pageUrl) {
+            val samePath = pathOf(url) == pathOf(tab.pageUrl)
             tab.pageUrl = url
             tab.allowlisted = prefs.isAllowlisted(UrlUtils.host(url))
             callbacks.onPageUrlChanged(tab, url)
-            injectCosmetic(view, url)
+            // Yalnızca sorgu ya da çapa değiştiyse (kaydırdıkça adresi
+            // güncelleyen siteler) seçiciler aynıdır; her seferinde motor
+            // sorgusu ve bütün belgenin taranması gerekmez.
+            if (!samePath) injectCosmetic(view, url)
         }
     }
 
@@ -474,6 +478,8 @@ class OrbitWebViewClient(
 
         view.evaluateJavascript(js, null)
     }
+
+    private fun pathOf(url: String): String = url.substringBefore('#').substringBefore('?')
 
     private fun buildCosmeticJs(url: String): String? {
         val result = adblock.engine.cosmetic(url) ?: return null

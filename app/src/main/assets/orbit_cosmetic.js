@@ -18,7 +18,10 @@
   var STYLE_ID = '__orbit_hide';
   var MAX_SEEN = 20000;      // takip edilen benzersiz class/id üst sınırı
   var MAX_PROCEDURAL = 800;  // sayfa başına prosedürel filtre üst sınırı
-  var MAX_ROOTS = 48;        // bir turda ayrı ayrı taranacak yeni alt ağaç sayısı
+  // Bir turda ayrı ayrı taranacak yeni alt ağaç sayısı. Küçük alt ağaçlar
+  // neredeyse bedava, bütün belgeyi taramak ise sayfa büyüdükçe pahalı
+  // (sonsuz akışta 48 sınırı her partide tam taramaya düşüyordu).
+  var MAX_ROOTS = 1000;
 
   /*
    * Tarama aralığı uyarlanır. Sayfa yüklenirken sık sık yeni seçici çıkar ve
@@ -312,7 +315,7 @@
           for (var j = 0; j < added.length; j++) {
             if (added[j].nodeType !== 1) continue;
             if (pendingRoots.length >= MAX_ROOTS) {
-              // Çok fazla ayrı kök birikti: tek seferde baştan taramak ucuz.
+              // Çok fazla ayrı kök birikti: tek seferde baştan taranır.
               pendingRoots.length = 0;
               scanAll = true;
               i = records.length;
